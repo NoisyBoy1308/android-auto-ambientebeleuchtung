@@ -108,7 +108,7 @@ cd ambiente-app
 ./gradlew assembleDebug
 ```
 
-Die APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`. Beim ersten Start fragt die App nach der Berechtigung „Geräte in der Nähe“, findet den ESP32 und koppelt; Android fragt dabei die PIN aus `secrets.h` ab.
+Die APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`. Beim ersten Start fragt die App nach der Berechtigung „Geräte in der Nähe“, findet den ESP32 und koppelt; Android fragt dabei die PIN aus `secrets.h` ab. Neue Handys lassen sich nur in der ersten Minute nach Zündung an koppeln (nach 3 Fehlversuchen schließt das Fenster früher); gekoppelte Handys verbinden sich jederzeit.
 
 **Android Auto:** In den Android-Auto-Einstellungen auf dem Handy 10-mal auf die Version tippen (Entwicklermodus), dann in den Entwicklereinstellungen *Unbekannte Quellen* einschalten. Im echten Auto reicht das für Apps mit der Car App Library nicht: Android Auto zeigt sie nur, wenn Android sie als „aus dem Play Store installiert“ führt. Eine selbst gebaute App installierst du deshalb über den System-Installer mit Play Store als Quelle:
 

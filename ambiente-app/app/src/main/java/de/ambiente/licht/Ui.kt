@@ -117,7 +117,7 @@ private fun NotConnected(conn: BleClient.Conn, onConnect: () -> Unit, vm: Ambien
             }
             BleClient.Conn.PAIRING -> {
                 CircularProgressIndicator(); Spacer(Modifier.height(16.dp))
-                Text("Koppeln – die PIN aus der Firmware (BLE_PASSKEY) eingeben, wenn Android danach fragt.")
+                Text("Koppeln – die PIN aus der Firmware (BLE_PASSKEY) eingeben, wenn Android danach fragt. Neue Handys lassen sich nur in der ersten Minute nach Zündung an koppeln.")
             }
             else -> {
                 CircularProgressIndicator(); Spacer(Modifier.height(16.dp))

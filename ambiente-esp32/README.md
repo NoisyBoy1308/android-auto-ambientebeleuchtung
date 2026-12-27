@@ -31,6 +31,7 @@ lädt der ESP32 automatisch die vorherige Version.
 ## Bluetooth (BLE)
 
 - Gerätename `Ambiente`, beim ersten Koppeln die PIN `BLE_PASSKEY` aus `include/secrets.h`.
+- Kopplungsfenster: Neue Handys lassen sich nur in den ersten 60 s nach Zündung an koppeln (`BLE_PAIR_WINDOW_MS`), nach 3 Fehlversuchen schließt es früher (`BLE_PAIR_MAX_FAILS`). Außerhalb des Fensters scheitert jede neue Kopplung. Über USB öffnet `pair` das Fenster von Hand.
 - Dienst `8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001`
   - RX `8a1c0002-…` (schreiben): eine Befehlszeile, gleiche Befehle wie seriell (`help`).
   - TX `8a1c0003-…` (Benachrichtigung): Antworten als JSON, eine Zeile pro Objekt, Ende `\n`.

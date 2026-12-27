@@ -108,7 +108,7 @@ cd ambiente-app
 ./gradlew assembleDebug
 ```
 
-The APK ends up in `app/build/outputs/apk/debug/app-debug.apk`. On first start the app asks for the "Nearby devices" permission, finds the ESP32 and pairs; Android asks for the PIN from `secrets.h`.
+The APK ends up in `app/build/outputs/apk/debug/app-debug.apk`. On first start the app asks for the "Nearby devices" permission, finds the ESP32 and pairs; Android asks for the PIN from `secrets.h`. New phones can only pair within the first minute after the ignition is switched on (3 failed attempts close the window early); paired phones connect at any time.
 
 **Android Auto:** in the Android Auto settings on the phone, tap the version 10 times to enable developer mode, then enable *Unknown sources* in the developer settings. In a real car this is not enough for apps built with the Car App Library: Android Auto only shows them if the package is registered as installed by the Play Store. For a self-built app, install it through the system installer with the Play Store as installer:
 

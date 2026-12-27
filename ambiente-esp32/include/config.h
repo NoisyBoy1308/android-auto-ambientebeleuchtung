@@ -3,6 +3,8 @@
 // Vorlage: include/secrets.example.h nach include/secrets.h kopieren und eigene Werte eintragen.
 #if __has_include("secrets.h")
 #include "secrets.h"
+#elif defined(REQUIRE_SECRETS) && REQUIRE_SECRETS
+#error "include/secrets.h fehlt: cp include/secrets.example.h include/secrets.h und eigene PIN und eigenes Passwort eintragen"
 #else
 #warning "include/secrets.h fehlt – es werden die oeffentlichen Beispielwerte aus secrets.example.h verwendet!"
 #include "secrets.example.h"
@@ -45,3 +47,6 @@ static constexpr bool     LED_REVERSE[NUM_CHANNELS] = {false, true, false, false
 
 // Bluetooth (BLE)
 #define BLE_NAME "Ambiente"
+// Neue Handys lassen sich nur kurz nach Zündung an koppeln; bereits gekoppelte verbinden sich jederzeit
+#define BLE_PAIR_WINDOW_MS 60000       // Kopplungsfenster nach Zündung an
+#define BLE_PAIR_MAX_FAILS 3           // danach schließt das Fenster vorzeitig

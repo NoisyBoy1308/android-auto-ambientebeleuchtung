@@ -194,7 +194,8 @@ Hotspot-Passwort und OTA-Passwort sind gleich (`OTA_AP_PASS` in `secrets.h`).
 - Gerätename `Ambiente`, ein GATT-Dienst `8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001`
   - RX `…0002` (schreiben): eine Befehlszeile
   - TX `…0003` (Benachrichtigung): ein JSON-Objekt pro Zeile, Ende `\n`, in MTU-große Stücke aufgeteilt
-- Kopplung mit 6-stelliger PIN (`BLE_PASSKEY`); ungekoppelte Geräte können nicht schreiben.
+- Kopplung mit 6-stelliger PIN (`BLE_PASSKEY`); ungekoppelte Geräte können weder lesen noch schreiben.
+- **Kopplungsfenster:** Neue Geräte können sich nur in den ersten 60 s nach Zündung an koppeln (`BLE_PAIR_WINDOW_MS`); nach 3 Fehlversuchen schließt das Fenster früher (`BLE_PAIR_MAX_FAILS`). Außerhalb des Fensters beantwortet der ESP32 eine Kopplungsanfrage mit einer Zufalls-PIN, sodass sie scheitert, und trennt die Verbindung. Gekoppelte Geräte verbinden sich jederzeit. Über USB öffnet `pair` das Fenster von Hand.
 - Groß- und Kleinschreibung der Befehle ist egal. Die vollständige Liste steht in [`ambiente-esp32/README.md`](../ambiente-esp32/README.md).
 
 ```mermaid
@@ -303,7 +304,7 @@ flowchart LR
 
 | Was | Wo |
 | --- | --- |
-| Pins, LED-Anzahl, Laufrichtung, Strombegrenzung, Zeiten | `ambiente-esp32/include/config.h` |
+| Pins, LED-Anzahl, Laufrichtung, Strombegrenzung, Zeiten, Kopplungsfenster | `ambiente-esp32/include/config.h` |
 | Bluetooth-PIN, Hotspot-/OTA-Passwort | `ambiente-esp32/include/secrets.h` (nicht in Git, Vorlage `secrets.example.h`) |
 | Nachlaufzeit, Entprellung | `ambiente-arduino/zuendung/zuendung.ino` |
 | LED-Anzahl im Betrieb | App → Einstellungen (gespeichert auf dem ESP32) |

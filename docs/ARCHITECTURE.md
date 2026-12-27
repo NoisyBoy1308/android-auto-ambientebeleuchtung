@@ -194,7 +194,8 @@ The hotspot password and the OTA password are the same (`OTA_AP_PASS` in `secret
 - Device name `Ambiente`, one GATT service `8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001`
   - RX `…0002` (write): one command line
   - TX `…0003` (notify): one JSON object per line, terminated by `\n`, split into MTU-sized chunks
-- Pairing with a 6-digit passkey (`BLE_PASSKEY`); unpaired devices cannot write.
+- Pairing with a 6-digit passkey (`BLE_PASSKEY`); unpaired devices cannot read or write.
+- **Pairing window:** new devices can only pair during the first 60 s after the ignition is switched on (`BLE_PAIR_WINDOW_MS`); 3 failed attempts close it early (`BLE_PAIR_MAX_FAILS`). Outside the window the ESP32 answers a pairing request with a random passkey, so it fails, and drops the connection. Bonded devices reconnect at any time. Over USB, `pair` opens the window manually.
 - Commands are case-insensitive. The full list is in [`ambiente-esp32/README.md`](../ambiente-esp32/README.md).
 
 ```mermaid
@@ -303,7 +304,7 @@ flowchart LR
 
 | What | Where |
 | --- | --- |
-| Pins, LED counts, direction, current limit, timings | `ambiente-esp32/include/config.h` |
+| Pins, LED counts, direction, current limit, timings, pairing window | `ambiente-esp32/include/config.h` |
 | BLE PIN, hotspot/OTA password | `ambiente-esp32/include/secrets.h` (not in Git, template `secrets.example.h`) |
 | Run-on time, debounce | `ambiente-arduino/zuendung/zuendung.ino` |
 | LED count at runtime | app → settings (stored on the ESP32) |

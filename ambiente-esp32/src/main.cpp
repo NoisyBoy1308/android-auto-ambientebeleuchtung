@@ -38,6 +38,7 @@ void setIgnition(bool on) {
   ignition = on;
   Serial.printf("[ign] Zuendung %s\n", on ? "an" : "aus");
   if (on) {
+    bleOpenPairing();
     if (mode == MODE_REST || mode == MODE_END) setMode(MODE_START);
   } else {
     stateSaveNow();
@@ -95,9 +96,9 @@ static void render() {
 
 // ---------------------------------------------------------------- Befehle (seriell und BLE)
 static void printStatus(Print& out) {
-  out.printf("Modus %s, Zuendung %s, Sync %s, OTA %s, BLE %s\n", MODE_NAMES[mode],
+  out.printf("Modus %s, Zuendung %s, Sync %s, OTA %s, BLE %s, Kopplung %s\n", MODE_NAMES[mode],
              ignition ? "an" : "aus", gState.sync ? "an" : "aus", otaActive() ? "an" : "aus",
-             bleConnected() ? "verbunden" : "frei");
+             bleConnected() ? "verbunden" : "frei", blePairingOpen() ? "offen" : "zu");
   for (uint8_t c = 0; c < NUM_CHANNELS; c++) {
     const ChannelState& cs = gState.ch[c];
     const Preset* p = findPreset(cs.presetId);
@@ -142,7 +143,8 @@ static void printHelp(Print& out) {
     "  pdel <id>            eigenes Preset loeschen\n"
     "  leds <k 1-4> <anzahl> LED-Anzahl eines Kanals (1-300)\n"
     "  ota                  Hotspot fuer Firmware-Update einschalten\n"
-    "  unpair               alle gekoppelten Handys vergessen\n");
+    "  unpair               alle gekoppelten Handys vergessen\n"
+    "  pair                 Kopplungsfenster oeffnen (nur ueber USB)\n");
 }
 
 // Wendet f auf Kanal k (1..4) oder alle (0) an
@@ -239,6 +241,7 @@ static void handleCommand(String line, Print& out, bool json) {
   }
   else if (c == "ota") otaEnable();
   else if (c == "unpair") bleUnpairAll();
+  else if (c == "pair" && !json) bleOpenPairing();   // nur über USB: Kopplungsfenster von Hand öffnen
   else { ok = false; err = "unbekannter Befehl"; }
 
   if (quiet) return;
@@ -317,6 +320,7 @@ void setup() {
 
   ignRaw = ignition = digitalRead(IGNITION_PIN) == (IGNITION_ACTIVE_LOW ? LOW : HIGH);
   setMode(ignition ? MODE_START : MODE_REST);
+  if (ignition) bleOpenPairing();
   printHelp(Serial);
 }
 
@@ -324,6 +328,7 @@ void loop() {
   static uint32_t lastFrame = 0;
   readSerial();
   serviceBle();
+  bleLoop();
   readIgnition();
   readOtaButton();
   otaLoop();

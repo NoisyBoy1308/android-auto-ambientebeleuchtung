@@ -13,6 +13,18 @@ static QueueHandle_t rxQueue = nullptr;
 static volatile uint16_t mtu = 23;
 static const size_t RX_LINE_LEN = 256;
 
+// Kopplungsfenster: nur kurz nach Zündung an dürfen sich neue Handys koppeln
+static volatile bool pairOpen = false;
+static volatile uint32_t pairOpenedAt = 0;
+static volatile uint8_t pairFails = 0;
+static volatile bool rejectPending = false;
+
+static void closePairing(const char* why) {
+  if (!pairOpen) return;
+  pairOpen = false;
+  Serial.printf("[ble] Kopplungsfenster zu (%s)\n", why);
+}
+
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, ble_gap_conn_desc* desc) override {
     mtu = 23;
@@ -22,10 +34,20 @@ class ServerCb : public NimBLEServerCallbacks {
     Serial.println("[ble] getrennt");   // Werbung startet automatisch wieder
   }
   void onMTUChange(uint16_t m, ble_gap_conn_desc* desc) override { mtu = m; }
-  uint32_t onPassKeyRequest() override { return BLE_PASSKEY; }
+  // Wird nur bei einer neuen Kopplung aufgerufen (nicht beim Verbinden eines gekoppelten Handys)
+  uint32_t onPassKeyRequest() override {
+    if (pairOpen) return BLE_PASSKEY;
+    // Fenster zu: zufällige PIN, damit die Kopplung sicher scheitert, danach trennen
+    Serial.println("[ble] Kopplung abgelehnt (Fenster zu)");
+    rejectPending = true;
+    uint32_t pk;
+    do { pk = esp_random() % 1000000; } while (pk == BLE_PASSKEY);
+    return pk;
+  }
   void onAuthenticationComplete(ble_gap_conn_desc* desc) override {
     if (!desc->sec_state.encrypted) {
       Serial.println("[ble] Koppeln fehlgeschlagen");
+      if (pairOpen && ++pairFails >= BLE_PAIR_MAX_FAILS) closePairing("zu viele Fehlversuche");
       NimBLEDevice::getServer()->disconnect(desc->conn_handle);
     } else {
       Serial.println("[ble] gekoppelt");
@@ -57,7 +79,7 @@ void bleBegin() {
   NimBLEDevice::setPower(ESP_PWR_LVL_P9);
   NimBLEDevice::setMTU(247);
   NimBLEDevice::setSecurityAuth(true, true, true);         // Bonding, MITM, Secure Connections
-  NimBLEDevice::setSecurityPasskey(BLE_PASSKEY);
+  // Keine feste PIN setzen: NimBLE fragt sie dann bei jeder neuen Kopplung über onPassKeyRequest ab
   NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);  // Handy fragt die PIN ab
 
   server = NimBLEDevice::createServer();
@@ -99,3 +121,24 @@ void bleSend(const String& text) {
 }
 
 void bleUnpairAll() { NimBLEDevice::deleteAllBonds(); }
+
+void bleOpenPairing() {
+  pairOpen = true;
+  pairOpenedAt = millis();
+  pairFails = 0;
+  Serial.printf("[ble] Kopplungsfenster offen (%lu s)\n", (unsigned long)(BLE_PAIR_WINDOW_MS / 1000));
+}
+
+bool blePairingOpen() { return pairOpen; }
+
+void bleLoop() {
+  if (pairOpen && millis() - pairOpenedAt >= BLE_PAIR_WINDOW_MS) closePairing("Zeit abgelaufen");
+  if (rejectPending && server) {
+    rejectPending = false;
+    // alle noch unverschlüsselten Verbindungen trennen (abgelehnte Kopplung)
+    for (uint16_t h : server->getPeerDevices()) {
+      ble_gap_conn_desc d;
+      if (ble_gap_conn_find(h, &d) == 0 && !d.sec_state.encrypted) server->disconnect(h);
+    }
+  }
+}
