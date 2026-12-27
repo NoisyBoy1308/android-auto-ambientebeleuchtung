@@ -23,7 +23,7 @@ class AmbienteViewModel(app: Application) : AndroidViewModel(app) {
     fun setPreset(ch: Int, id: Int) = repo.setPreset(ch, id)
     fun setBrightness(ch: Int, v: Int) = repo.setBrightness(ch, v)
     fun setPower(ch: Int, on: Boolean) = repo.setPower(ch, on)
-    fun setSync(on: Boolean) = repo.setSync(on)
+    fun setReverse(ch: Int, on: Boolean) = repo.setReverse(ch, on)
     fun setStart(type: Int, ms: Int) = repo.setStart(type, ms)
     fun setEnd(type: Int, ms: Int) = repo.setEnd(type, ms)
     fun enableOta() = repo.enableOta()

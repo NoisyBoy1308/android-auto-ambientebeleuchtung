@@ -131,14 +131,12 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
         // Je Zone ein Mini-Auto von oben, in dem nur diese Zone in ihrer aktuellen Farbe leuchtet
         DISPLAY_ORDER.forEach { n ->
             val c = s.channels[n - 1]
-            val e = if (s.sync) s.channels[0] else c
             list.addItem(Row.Builder()
                 .setTitle(repo.channelName(n))
-                .addText(if (e.on) "${presetName(e.preset)} · ${pct(c.bri)} %" else "Aus")
+                .addText(if (c.on) "${presetName(c.preset)} · ${pct(c.bri)} %" else "Aus")
                 .setImage(carIcon(s, n), Row.IMAGE_TYPE_LARGE)
                 .setBrowsable(true)
-                // Einzelne Zone gewählt: Sync aus, damit sie sich einzeln einstellen lässt
-                .setOnClickListener { repo.breakSync(); screenManager.push(ChannelScreen(carContext, n)) }
+                .setOnClickListener { screenManager.push(ChannelScreen(carContext, n)) }
                 .build())
         }
         list.addItem(Row.Builder()
@@ -150,8 +148,7 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
             .build())
 
         val b = ListTemplate.Builder().setSingleList(list.build())
-        // Sync nur in der Handy-App; das Antippen einer Zone schaltet ihn aus
-        val title = if (s.sync) "Ambiente · Sync an" else "Ambiente"
+        val title = "Ambiente"
         if (api >= 7) b.setHeader(Header.Builder().setTitle(title).setStartHeaderAction(Action.APP_ICON).build())
         else { b.setTitle(title); b.setHeaderAction(Action.APP_ICON) }
         return b.build()
@@ -160,7 +157,7 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
     /** Farbkreis der Zone (bei Sync die Farbe von Kanal 1); „Alle“ zeigt die Farben aller Zonen, aus = grauer Ring */
     private fun carIcon(s: de.ambiente.licht.LightState, only: Int?): CarIcon {
         val chans = if (only == null) DISPLAY_ORDER.map { s.channels[it - 1] } else listOf(s.channels[only - 1])
-        val lit = chans.map { if (s.sync) s.channels[0] else it }.filter { it.on }
+        val lit = chans.filter { it.on }
         val infos = lit.map { presetInfo(it.preset) ?: (Effects.SOLID to listOf(0x808080)) }
         val bmp = when {
             infos.isEmpty() -> circle(Effects.SOLID, emptyList(), on = false)

@@ -73,9 +73,8 @@ fun CarZones(
     s: LightState, presets: List<Preset>, names: List<String>,
     selected: Int, dim: Boolean, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
 ) {
-    // Wie die Firmware: bei Sync gelten Preset und An/Aus von Kanal 1, die Helligkeit bleibt je Kanal
     fun ch(n: Int) = s.channels.getOrNull(n - 1)
-    fun eff(n: Int) = if (s.sync) s.channels.firstOrNull() else ch(n)
+    fun eff(n: Int) = ch(n)
     fun preset(n: Int) = eff(n)?.let { c -> presets.firstOrNull { it.id == c.preset } }
     fun lit(n: Int) = eff(n)?.on == true && (ch(n)?.bri ?: 0) > 0
     fun name(n: Int) = names.getOrElse(n - 1) { "Kanal $n" }
@@ -83,7 +82,7 @@ fun CarZones(
         val c = ch(n) ?: return ""
         return if (eff(n)?.on != true) "Aus" else "${preset(n)?.name ?: "?"} · ${c.bri * 100 / 255} %"
     }
-    val allMarked = s.sync
+    val allMarked = selected == 0   // „Alle“ gewählt
 
     BoxWithConstraints(modifier.fillMaxWidth().alpha(if (dim) 0.4f else 1f)) {
         val k = minOf(maxWidth.value / W, 1.2f)            // dp je Entwurfs-Einheit
@@ -94,7 +93,7 @@ fun CarZones(
             Canvas(Modifier.matchParentSize().blur((9f * k).dp, BlurredEdgeTreatment.Unbounded).alpha(0.9f)) {
                 inDesign { drawZones(::preset, ::lit, glow = true) }
             }
-            Canvas(Modifier.matchParentSize().pointerInput(s.sync) {
+            Canvas(Modifier.matchParentSize().pointerInput(Unit) {
                 detectTapGestures { pos ->
                     val u = size.height / H
                     val x = (pos.x - (size.width - W * u) / 2f) / u

@@ -10,12 +10,12 @@ Built for and tested in one car (Ford Explorer EV, 2026), but nothing in it is s
 
 ## Features
 
-- 4 independent LED channels: preset, brightness and on/off per channel, or all channels in sync
+- 4 independent LED channels: preset, brightness, on/off and direction per channel, or all channels at once
 - Effects run on the ESP32: solid colour, gradient (static or moving), breathing, comet, rainbow
 - Own presets created in the app (up to 26), plus 6 colours and 6 favourites for Android Auto
 - Start and end animation when the ignition is switched on and off
 - Works without a phone: the last state is stored on the ESP32
-- Android Auto screen built from the Car App Library templates: channels, favourites, colours, brightness ±5 %, on/off, sync
+- Android Auto screen built from the Car App Library templates: channels, favourites, colours, brightness ±5 %, on/off
 - Settings can be changed in the app while offline and are sent on the next connection
 - Firmware updates from the app over Bluetooth (the app bundles the firmware), or over the ESP32's own Wi-Fi hotspot, with automatic rollback; the LEDs breathe blue during the update and blink green three times on success
 

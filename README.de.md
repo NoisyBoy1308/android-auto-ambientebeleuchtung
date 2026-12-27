@@ -10,12 +10,12 @@ Gebaut und getestet in einem Auto (Ford Explorer EV, 2026). Fahrzeugspezifisch s
 
 ## Funktionen
 
-- 4 Kanäle: Preset, Helligkeit und an/aus je Kanal oder alle Kanäle gemeinsam (Sync)
+- 4 Kanäle: Preset, Helligkeit, an/aus und Richtung je Kanal oder alle Kanäle gemeinsam („Alle“)
 - Effekte laufen auf dem ESP32: Einfarbig, Farbverlauf (stehend oder wandernd), Atmen, Komet, Regenbogen
 - Eigene Presets in der App (bis zu 26), dazu 6 Farben und 6 Favoriten für Android Auto
 - Start- und End-Animation bei Zündung an und aus
 - Läuft ohne Handy: Der letzte Zustand wird im ESP32 gespeichert
-- Android-Auto-Oberfläche aus den Vorlagen der Car App Library: Kanäle, Favoriten, Farben, Helligkeit ±5 %, an/aus, Sync
+- Android-Auto-Oberfläche aus den Vorlagen der Car App Library: Kanäle, Favoriten, Farben, Helligkeit ±5 %, an/aus
 - Einstellungen lassen sich in der App auch offline ändern und werden beim nächsten Verbinden übertragen
 - Firmware-Updates aus der App per Bluetooth (die App bringt die Firmware mit) oder über den eigenen WLAN-Hotspot des ESP32, mit automatischem Rollback; während des Updates atmen die LEDs blau, bei Erfolg blinken sie 3× grün
 

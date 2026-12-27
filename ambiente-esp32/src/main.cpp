@@ -87,7 +87,7 @@ static void render() {
 
   for (uint8_t c = 0; c < NUM_CHANNELS; c++) {
     uint16_t n = gLedCount[c];
-    const ChannelState& cs = effectiveChannel(c);
+    const ChannelState& cs = gState.ch[c];
     const Preset* p = findPreset(cs.presetId);
     if (!cs.on || !p) {
       fill_solid(leds[c], n, CRGB::Black);
@@ -96,7 +96,7 @@ static void render() {
     renderPreset(*p, now, leds[c], n);
     for (uint16_t i = 0; i < n; i++) leds[c][i].nscale8_video(gState.ch[c].brightness);   // Helligkeit immer je Kanal
     if (mode == MODE_START || mode == MODE_END) applyTransition(tr, progress, leds[c], n);
-    if (LED_REVERSE[c]) for (uint16_t i = 0; i < n / 2; i++) { CRGB tmp = leds[c][i]; leds[c][i] = leds[c][n - 1 - i]; leds[c][n - 1 - i] = tmp; }
+    if (gReverse[c]) for (uint16_t i = 0; i < n / 2; i++) { CRGB tmp = leds[c][i]; leds[c][i] = leds[c][n - 1 - i]; leds[c][n - 1 - i] = tmp; }
   }
   FastLED.show();
 }
@@ -104,14 +104,14 @@ static void render() {
 // ---------------------------------------------------------------- Befehle (seriell und BLE)
 static void printStatus(Print& out) {
   out.printf("%s\n", FW_MARK);
-  out.printf("Modus %s, Zuendung %s, Sync %s, OTA %s, BLE %s, Kopplung %s\n", MODE_NAMES[mode],
-             ignition ? "an" : "aus", gState.sync ? "an" : "aus", otaActive() ? "an" : "aus",
+  out.printf("Modus %s, Zuendung %s, OTA %s, BLE %s, Kopplung %s\n", MODE_NAMES[mode],
+             ignition ? "an" : "aus", otaActive() ? "an" : "aus",
              bleConnected() ? "verbunden" : "frei", blePairingOpen() ? "offen" : "zu");
   for (uint8_t c = 0; c < NUM_CHANNELS; c++) {
     const ChannelState& cs = gState.ch[c];
     const Preset* p = findPreset(cs.presetId);
-    out.printf("  K%u: %s, Preset %u (%s), Helligkeit %u\n", c + 1, cs.on ? "an" : "aus",
-               cs.presetId, p ? p->name : "?", cs.brightness);
+    out.printf("  K%u: %s, Preset %u (%s), Helligkeit %u, %u LEDs%s\n", c + 1, cs.on ? "an" : "aus",
+               cs.presetId, p ? p->name : "?", cs.brightness, gLedCount[c], gReverse[c] ? ", umgekehrt" : "");
   }
   out.printf("  Start: %s %u ms, Ende: %s %u ms\n", transitionName(gState.startAnim), gState.startMs,
              transitionName(gState.endAnim), gState.endMs);
@@ -119,10 +119,10 @@ static void printStatus(Print& out) {
 
 static void printStateJson(Print& out) {
   out.printf("{\"t\":\"state\",\"fw\":%u,\"mode\":%u,\"ign\":%u,\"sync\":%u,\"ota\":%u,\"ch\":[", FW_VERSION,
-             mode, ignition, gState.sync, otaActive());
+             mode, ignition, 0, otaActive());
   for (uint8_t c = 0; c < NUM_CHANNELS; c++)
-    out.printf("%s{\"on\":%u,\"p\":%u,\"bri\":%u,\"n\":%u}", c ? "," : "", gState.ch[c].on, gState.ch[c].presetId,
-               gState.ch[c].brightness, gLedCount[c]);
+    out.printf("%s{\"on\":%u,\"p\":%u,\"bri\":%u,\"n\":%u,\"r\":%u}", c ? "," : "", gState.ch[c].on, gState.ch[c].presetId,
+               gState.ch[c].brightness, gLedCount[c], gReverse[c]);
   out.printf("],\"start\":{\"a\":%u,\"ms\":%u},\"end\":{\"a\":%u,\"ms\":%u}}\n", gState.startAnim, gState.startMs,
              gState.endAnim, gState.endMs);
 }
@@ -144,7 +144,7 @@ static void printHelp(Print& out) {
     "  preset <k> <id>      Preset setzen\n"
     "  bri <k> <0-255>      Helligkeit\n"
     "  power <k> 1|0        an/aus\n"
-    "  sync 1|0\n"
+    "  rev <k> 1|0          Richtung eines Kanals umkehren\n"
     "  start <typ> <ms>     Start-Animation (0 keine,1 Blende,2 Wischen,3 Mitte,4 Raender)\n"
     "  end <typ> <ms>       End-Animation\n"
     "  pset <id> <typ> <speed> <rev> <soft> <RRGGBB,..> <Name>   eigenes Preset (id 100-131)\n"
@@ -221,7 +221,6 @@ static void handleCommand(String line, Print& out, bool json) {
     ok = forChannels(a, [&](ChannelState& s) { s.on = b != 0; });
     if (ok) stateChanged(); else err = "Kanal unbekannt";
   }
-  else if (c == "sync" && n >= 2) { gState.sync = a != 0; stateChanged(); }
   else if (c == "start" && n >= 3 && a >= 0 && a < TR_COUNT) { gState.startAnim = a; gState.startMs = constrain(b, 0, 10000); stateChanged(); }
   else if (c == "end" && n >= 3 && a >= 0 && a < TR_COUNT) { gState.endAnim = a; gState.endMs = constrain(b, 0, END_ANIM_MAX_MS); stateChanged(); }
   else if (c == "pset") {
@@ -247,6 +246,10 @@ static void handleCommand(String line, Print& out, bool json) {
       ledCountSet(k, b);
       FastLED[k].setLeds(leds[k], b);
     } else err = "Kanal 1-4, Anzahl 1-300";
+  }
+  else if (c == "rev" && n >= 3) {
+    ok = a >= 1 && a <= NUM_CHANNELS && reverseSet(a - 1, b != 0);
+    if (!ok) err = "Kanal 1-4";
   }
   else if (c == "ota") otaEnable();
   else if (c == "fwbegin") {
@@ -324,6 +327,7 @@ void setup() {
 
   stateBegin();      // öffnet NVS, wird auch für die LED-Anzahl gebraucht
   ledCountBegin();
+  reverseBegin();
   FastLED.addLeds<WS2812B, LED_PINS[0], GRB>(leds[0], gLedCount[0]);
   FastLED.addLeds<WS2812B, LED_PINS[1], GRB>(leds[1], gLedCount[1]);
   FastLED.addLeds<WS2812B, LED_PINS[2], GRB>(leds[2], gLedCount[2]);

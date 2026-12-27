@@ -152,7 +152,7 @@ Während ein Firmware-Upload läuft, bleiben die LEDs dunkel.
 
 ```mermaid
 flowchart LR
-    P["wirksamer Kanal<br/>(Sync: Preset + an/aus<br/>von Kanal 1)"] --> R["renderPreset<br/>Effekt, Farben, Tempo"]
+    P["Kanal<br/>Preset + an/aus"] --> R["renderPreset<br/>Effekt, Farben, Tempo"]
     R --> B["Helligkeit<br/>immer je Kanal"]
     B --> T{"Start oder Ende?"}
     T -- ja --> TR["applyTransition<br/>Blende / Wischen /<br/>Mitte / Ränder"]
@@ -161,7 +161,8 @@ flowchart LR
     REV --> S["FastLED.show<br/>Strombegrenzung"]
 ```
 
-- **Sync** übernimmt Preset und an/aus von Kanal 1; jeder Kanal behält seine eigene Helligkeit.
+- **Alle** (Kanal 0) setzt Preset, an/aus oder Helligkeit jedes Kanals; ein Sync-Overlay gibt es seit Firmware 3 nicht mehr.
+- **Richtung** lässt sich je Kanal umkehren (`rev`, eigener NVS-Eintrag `rev`), zusätzlich zur Richtung im Preset.
 - **Effekt-Typen:** Einfarbig, Farbverlauf (stehend oder wandernd, Übergang einstellbar), Atmen, Komet, Regenbogen.
 - **Presets:** 0–8 eingebaut (8 = Standard-Verlauf Blau → Rot), 100–125 eigene Presets, 126–131 die sechs Android-Auto-Farben. Jedes Preset hat bis zu 4 Farben, Tempo, Richtung und Übergangsbreite.
 
@@ -169,7 +170,7 @@ flowchart LR
 
 | Bereich / Schlüssel | Inhalt | Geschrieben |
 | --- | --- | --- |
-| `ambiente` / `state` | `LightState`: je Kanal an/Preset/Helligkeit, Sync, Start- und End-Animation | 5 s nach der letzten Änderung, sofort bei Zündung aus |
+| `ambiente` / `state` | `LightState`: je Kanal an/Preset/Helligkeit, Start- und End-Animation | 5 s nach der letzten Änderung, sofort bei Zündung aus |
 | `ambiente` / `leds` | LED-Anzahl je Kanal | sofort bei `leds` |
 | `presets` / `p<id>` | ein eigenes Preset (id 100–131) | bei `pset`, gelöscht bei `pdel` |
 
@@ -329,7 +330,7 @@ Die Warteschlange behält pro Schlüssel nur den letzten Befehl (`p<id>`, `start
 
 ```mermaid
 flowchart LR
-    H["HomeScreen<br/>Raster: 4 Kanäle (Name, Farbmuster,<br/>Preset, Helligkeit), Alle, Sync"] -- "Kanal / Alle" --> C["ChannelScreen<br/>Titel: Name · ☀ %<br/>Kopfzeile: − / +<br/>Raster: 6 Favoriten<br/>runde Tasten: Farben, an/aus"]
+    H["HomeScreen<br/>Raster: 4 Kanäle (Name, Farbkreis,<br/>Preset, Helligkeit), Alle"] -- "Kanal / Alle" --> C["ChannelScreen<br/>Titel: Name · ☀ %<br/>Kopfzeile: − / +<br/>Raster: 6 Favoriten<br/>runde Tasten: Farben, an/aus"]
     C -- Farben --> K["ColorScreen<br/>6 Farben"]
     K -- "Tipp: Farbe setzen" --> C
 ```
@@ -337,7 +338,6 @@ flowchart LR
 - Nur aus Vorlagen der Car App Library gebaut (`GridTemplate`). Anordnung und Kachelgröße bestimmt das Autoradio.
 - Zwei Ebenen für die häufigen Aktionen, drei für Farben; Android Auto erlaubt bis zu fünf.
 - Die Helligkeit ändert sich pro Tipp um 5 %, weil ein Schieberegler während der Fahrt nicht erlaubt ist.
-- Bei eingeschaltetem Sync öffnet jede Kanal-Kachel die Seite für alle Kanäle.
 - Favoriten, die sechs Farben und die Kanalnamen werden in der Handy-App gewählt. Die Farben liegen als Presets 126–131 auf dem ESP32 und werden bei jeder Verbindung abgeglichen.
 
 ## 7. Konfiguration im Überblick

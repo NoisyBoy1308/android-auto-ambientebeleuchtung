@@ -2,12 +2,11 @@ package de.ambiente.licht
 
 import org.json.JSONObject
 
-data class Channel(val on: Boolean, val preset: Int, val bri: Int, val leds: Int = 0)
+data class Channel(val on: Boolean, val preset: Int, val bri: Int, val leds: Int = 0, val reverse: Boolean = false)
 
 data class LightState(
     val mode: Int,
     val ignition: Boolean,
-    val sync: Boolean,
     val ota: Boolean,
     val channels: List<Channel>,
     val startAnim: Int,
@@ -50,14 +49,13 @@ object Protocol {
         val ch = o.getJSONArray("ch")
         val list = (0 until ch.length()).map {
             val c = ch.getJSONObject(it)
-            Channel(c.getInt("on") != 0, c.getInt("p"), c.getInt("bri"), c.optInt("n", 0))
+            Channel(c.getInt("on") != 0, c.getInt("p"), c.getInt("bri"), c.optInt("n", 0), c.optInt("r", 0) != 0)
         }
         val s = o.getJSONObject("start")
         val e = o.getJSONObject("end")
         return LightState(
             mode = o.getInt("mode"),
             ignition = o.getInt("ign") != 0,
-            sync = o.getInt("sync") != 0,
             ota = o.getInt("ota") != 0,
             channels = list,
             startAnim = s.getInt("a"), startMs = s.getInt("ms"),

@@ -35,8 +35,7 @@ object CarBitmap {
         cv.scale(scale, scale)
         cv.translate(-X0, 0f)
 
-        // Wie die Firmware: bei Sync gelten Preset und An/Aus von Kanal 1, die Helligkeit bleibt je Kanal
-        fun eff(n: Int) = if (s.sync) s.channels.firstOrNull() else s.channels.getOrNull(n - 1)
+        fun eff(n: Int) = s.channels.getOrNull(n - 1)
         // only = nur diese Zone leuchtet (Mini-Auto je Zeile), die anderen nur als Umriss
         fun lit(n: Int) = (only == null || only == n) && eff(n)?.on == true && (s.channels.getOrNull(n - 1)?.bri ?: 0) > 0
         fun cols(n: Int): IntArray {

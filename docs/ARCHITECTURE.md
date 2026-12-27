@@ -152,7 +152,7 @@ While a firmware upload is running, the LEDs stay dark.
 
 ```mermaid
 flowchart LR
-    P["effective channel<br/>(sync: preset + on/off<br/>of channel 1)"] --> R["renderPreset<br/>effect, colours, speed"]
+    P["channel<br/>preset + on/off"] --> R["renderPreset<br/>effect, colours, speed"]
     R --> B["brightness<br/>always per channel"]
     B --> T{"Start or End?"}
     T -- yes --> TR["applyTransition<br/>fade / wipe / center / edges"]
@@ -161,7 +161,8 @@ flowchart LR
     REV --> S["FastLED.show<br/>current limit"]
 ```
 
-- **Sync** takes preset and on/off from channel 1; each channel keeps its own brightness.
+- **All** (channel 0) sets preset, on/off or brightness of every channel; the sync overlay was removed in firmware 3.
+- **Direction** can be reversed per channel (`rev`, own NVS key `rev`), on top of the preset's direction.
 - **Effect types:** solid, gradient (static or moving, adjustable softness), breathe, comet, rainbow.
 - **Presets:** 0–8 built in (8 = default gradient blue → red), 100–125 user presets, 126–131 the six Android Auto colours. Each preset holds up to 4 colours, speed, direction and softness.
 
@@ -169,7 +170,7 @@ flowchart LR
 
 | Namespace / key | Content | Written |
 | --- | --- | --- |
-| `ambiente` / `state` | `LightState`: per channel on/preset/brightness, sync, start and end animation | 5 s after the last change, immediately at ignition off |
+| `ambiente` / `state` | `LightState`: per channel on/preset/brightness, start and end animation | 5 s after the last change, immediately at ignition off |
 | `ambiente` / `leds` | LED count per channel | immediately on `leds` |
 | `presets` / `p<id>` | one user preset (id 100–131) | on `pset`, removed on `pdel` |
 
@@ -329,7 +330,7 @@ The queue keeps only the latest command per key (`p<id>`, `start`, `end`, `leds<
 
 ```mermaid
 flowchart LR
-    H["HomeScreen<br/>grid: 4 channels (name, swatch,<br/>preset, brightness), All, Sync"] -- "channel / All" --> C["ChannelScreen<br/>title: name · ☀ %<br/>header: − / +<br/>grid: 6 favourites<br/>FAB: colours, on/off"]
+    H["HomeScreen<br/>grid: 4 channels (name, colour circle,<br/>preset, brightness), All"] -- "channel / All" --> C["ChannelScreen<br/>title: name · ☀ %<br/>header: − / +<br/>grid: 6 favourites<br/>FAB: colours, on/off"]
     C -- colours --> K["ColorScreen<br/>6 colours"]
     K -- "tap: set colour" --> C
 ```
@@ -337,7 +338,6 @@ flowchart LR
 - Built only from Car App Library templates (`GridTemplate`). Layout and tile size are decided by the car's head unit.
 - Two levels for the common actions, three for colours; Android Auto allows up to five.
 - Brightness changes in steps of 5 % per tap, as a slider is not allowed while driving.
-- With sync on, every channel tile opens the screen for all channels.
 - Favourites, the six colours and the channel names are chosen in the phone app. The colours are stored on the ESP32 as presets 126–131 and synchronised on every connection.
 
 ## 7. Configuration overview

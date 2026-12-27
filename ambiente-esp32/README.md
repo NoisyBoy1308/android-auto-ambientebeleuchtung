@@ -21,7 +21,7 @@ LED-Masse und ESP-Masse verbinden. LEDs aus dem 5-V-Netzteil versorgen.
 ## Testbefehle (seriell, 115200 Baud)
 
 `status`, `presets`, `ign 1|0`, `preset <k> <id>`, `bri <k> <0-255>`, `power <k> 1|0`,
-`sync 1|0`, `start <typ> <ms>`, `end <typ> <ms>`, `ota` (Kanal 0 = alle).
+`rev <k> 1|0` (Richtung je Kanal), `start <typ> <ms>`, `end <typ> <ms>`, `ota` (Kanal 0 = alle).
 
 ## Firmware-Update per Bluetooth (aus der App)
 
@@ -50,7 +50,7 @@ lädt der ESP32 automatisch die vorherige Version.
     Eine Zeile kann auf mehrere Benachrichtigungen verteilt sein – bis `\n` zusammensetzen.
 - Antworten: `{"t":"ok","cmd":"bri"}`, `{"t":"err","cmd":…,"msg":…}`.
 - Zustand kommt automatisch bei jeder Änderung (und 1 s nach dem Verbinden):
-  `{"t":"state","mode":2,"ign":1,"sync":1,"ota":1,"ch":[{"on":1,"p":8,"bri":59},…],"start":{"a":1,"ms":2000},"end":{"a":1,"ms":2000}}`
+  `{"t":"state","mode":2,"ign":1,"sync":0,"ota":1,"ch":[{"on":1,"p":8,"bri":59,"n":5,"r":0},…],"start":{"a":1,"ms":2000},"end":{"a":1,"ms":2000}}`
   (mode: 0 Ruhe, 1 Start, 2 Betrieb, 3 Ende)
 - `plist` liefert alle Presets, je Zeile `{"t":"preset","id":8,"name":"Standard","type":1,"speed":0,"rev":0,"soft":24,"own":0,"colors":["0000FF","FF0000"]}`, danach `{"t":"plist_end"}`.
 - Eigene Presets: `pset <id 100-131> <typ> <speed> <rev> <soft> <RRGGBB,…> <Name>`, löschen mit `pdel <id>`.

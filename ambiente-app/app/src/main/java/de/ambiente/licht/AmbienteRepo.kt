@@ -183,6 +183,7 @@ class AmbienteRepo private constructor(private val ctx: Context) {
                 k == "start" && f.size == 2 -> r = r.copy(startAnim = f[0], startMs = f[1])
                 k == "end" && f.size == 2 -> r = r.copy(endAnim = f[0], endMs = f[1])
                 k.startsWith("leds") && f.size == 2 -> r = r.copy(channels = r.channels.mapIndexed { i, c -> if (i + 1 == f[0]) c.copy(leds = f[1]) else c })
+                k.startsWith("rev") && f.size == 2 -> r = r.copy(channels = r.channels.mapIndexed { i, c -> if (i + 1 == f[0]) c.copy(reverse = f[1] != 0) else c })
             }
         }
         return r
@@ -202,7 +203,7 @@ class AmbienteRepo private constructor(private val ctx: Context) {
     // ------------------------------------------------------------------ Befehle (Kanal 0 = alle)
     fun setPreset(ch: Int, id: Int) {
         ble.send("preset $ch $id")
-        optimistic { s -> s.copy(channels = s.channels.mapIndexed { i, c -> if (ch == 0 || s.sync || i + 1 == ch) c.copy(preset = id) else c }) }
+        optimistic { s -> s.copy(channels = s.channels.mapIndexed { i, c -> if (ch == 0 || i + 1 == ch) c.copy(preset = id, on = true) else c }) }
     }
 
     fun setBrightness(ch: Int, v: Int) {
@@ -224,24 +225,9 @@ class AmbienteRepo private constructor(private val ctx: Context) {
 
     fun setPower(ch: Int, on: Boolean) {
         ble.send("power $ch ${if (on) 1 else 0}")
-        optimistic { s -> s.copy(channels = s.channels.mapIndexed { i, c -> if (ch == 0 || s.sync || i + 1 == ch) c.copy(on = on) else c }) }
+        optimistic { s -> s.copy(channels = s.channels.mapIndexed { i, c -> if (ch == 0 || i + 1 == ch) c.copy(on = on) else c }) }
     }
 
-    fun setSync(on: Boolean) { ble.send("sync ${if (on) 1 else 0}"); optimistic { it.copy(sync = on) } }
-
-    /** Sync ausschalten, ohne dass sich das Licht ändert: alle Kanäle übernehmen vorher Preset und An/Aus von Kanal 1. */
-    fun breakSync() {
-        val s = _state.value ?: return
-        if (!s.sync) return
-        val c1 = s.channels[0]
-        for (n in 2..s.channels.size) {
-            val c = s.channels[n - 1]
-            if (c.preset != c1.preset || (c1.on && !c.on)) ble.send("preset $n ${c1.preset}")   // setzt auch „an“
-            if (!c1.on) ble.send("power $n 0")
-        }
-        optimistic { st -> st.copy(channels = st.channels.map { it.copy(preset = c1.preset, on = c1.on) }) }
-        setSync(false)
-    }
     fun setStart(type: Int, ms: Int) {
         config("start", "start $type $ms")
         optimistic { it.copy(startAnim = type, startMs = ms) }
@@ -317,6 +303,12 @@ class AmbienteRepo private constructor(private val ctx: Context) {
         val v = n.coerceIn(1, 300)
         config("leds$ch", "leds $ch $v")
         optimistic { s -> s.copy(channels = s.channels.mapIndexed { i, c -> if (i + 1 == ch) c.copy(leds = v) else c }) }
+    }
+
+    /** Richtung eines Kanals (1..4) umkehren, unabhängig von der Richtung im Preset */
+    fun setReverse(ch: Int, on: Boolean) {
+        config("rev$ch", "rev $ch ${if (on) 1 else 0}")
+        optimistic { s -> s.copy(channels = s.channels.mapIndexed { i, c -> if (i + 1 == ch) c.copy(reverse = on) else c }) }
     }
 
     private fun optimistic(f: (LightState) -> LightState) { _state.value?.let { _state.value = f(it) } }

@@ -207,20 +207,26 @@ private fun LiveScreen(s: LightState, presets: List<Preset>, online: Boolean, co
     val lookup = presets + colorPresets
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
         CarZones(s, lookup, names, selected = zone, dim = !online, onSelect = { zone = it })
+        // Alle Zonen gemeinsam steuern (ersetzt das frühere Sync)
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center) {
+            AmbChip("Alle Zonen", zone == 0, { zone = if (zone == 0) Zones.DASHBOARD else 0 })
+        }
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!online) {
                 AmbCard { ConnectContent(conn, onConnect, vm) }
                 return@Column
             }
-            if (s.sync) {
-                // Ein Regler für alle Zonen: setzt alle auf denselben Wert, angezeigt wird die hellste
-                val c = s.channels.firstOrNull() ?: return@Column
-                ZoneCard("Alle Kanäle", c, presets, colorPresets, bri = s.channels.maxOf { it.bri }, sync = true, onSync = { vm.setSync(it) },
+            if (zone == 0) {
+                // Alle Zonen: an, wenn eine an ist; Preset nur, wenn alle dasselbe haben; ein Regler setzt alle gleich, angezeigt wird die hellste
+                val chs = s.channels.ifEmpty { return@Column }
+                val same = chs.map { it.preset }.distinct().singleOrNull() ?: -1
+                val c = Channel(chs.any { it.on }, same, chs.maxOf { it.bri })
+                ZoneCard("Alle Zonen", c, presets, colorPresets, bri = c.bri,
                     onPower = { vm.setPower(0, it) }, onPreset = { vm.setPreset(0, it) }, onColor = { vm.applyCarColor(0, it) },
                     onBri = { vm.setBrightness(0, it) })
             } else {
                 val c = s.channels.getOrNull(zone - 1) ?: return@Column
-                ZoneCard(names.getOrElse(zone - 1) { "Kanal $zone" }, c, presets, colorPresets, bri = c.bri, sync = false, onSync = { vm.setSync(it) },
+                ZoneCard(names.getOrElse(zone - 1) { "Kanal $zone" }, c, presets, colorPresets, bri = c.bri,
                     onPower = { vm.setPower(zone, it) }, onPreset = { vm.setPreset(zone, it) }, onColor = { vm.applyCarColor(zone, it) },
                     onBri = { vm.setBrightness(zone, it) })
             }
@@ -238,7 +244,7 @@ fun carColorPreset(i: Int, c: Int) =
 /** Karte der gewählten Zone: Schalter, Presets, Schnellfarben, Helligkeit. Ausgeschaltet nur der Schalter. */
 @Composable
 private fun ZoneCard(
-    title: String, c: Channel, presets: List<Preset>, colors: List<Preset>, bri: Int, sync: Boolean, onSync: (Boolean) -> Unit,
+    title: String, c: Channel, presets: List<Preset>, colors: List<Preset>, bri: Int,
     onPower: (Boolean) -> Unit, onPreset: (Int) -> Unit, onColor: (Int) -> Unit, onBri: (Int) -> Unit,
 ) {
     val p = (presets + colors).firstOrNull { it.id == c.preset }
@@ -248,11 +254,9 @@ private fun ZoneCard(
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize * 1.06f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (c.on) "${p?.name ?: "?"} · ${bri * 100 / 255} %" else "Aus",
+                Text(if (c.on) "${p?.name ?: if (c.preset < 0) "verschieden" else "?"} · ${bri * 100 / 255} %" else "Aus",
                     style = MaterialTheme.typography.bodySmall, color = Amb.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            // Sync (Preset und An/Aus für alle, Helligkeit je Kanal) und An/Aus nebeneinander
-            LabeledSwitch("Sync alle", sync, onSync)
             LabeledSwitch("An/Aus", c.on, onPower)
         }
         if (c.on) {
@@ -491,6 +495,16 @@ private fun SettingsDialog(s: LightState?, ready: Boolean, vm: AmbienteViewModel
                         CardTitle("LED-Anzahl je Kanal", "1–300 LEDs. Wird sofort übernommen und im ESP32 gespeichert.")
                         Zones.DISPLAY_ORDER.filter { it <= s.channels.size }.forEach { ch ->
                             LedCountRow(names.getOrElse(ch - 1) { "Kanal $ch" }, s.channels[ch - 1].leds) { vm.setLedCount(ch, it) }
+                        }
+                    }
+                    AmbCard {
+                        CardTitle("Richtung je Kanal", "Kehrt Verläufe und Bewegungen dieses Kanals um, zusätzlich zur Richtung im Preset.")
+                        Zones.DISPLAY_ORDER.filter { it <= s.channels.size }.forEach { ch ->
+                            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(names.getOrElse(ch - 1) { "Kanal $ch" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                LabeledSwitch("Umkehren", s.channels[ch - 1].reverse) { vm.setReverse(ch, it) }
+                            }
                         }
                     }
                     FirmwareCard(s, ready, vm)
