@@ -124,84 +124,46 @@ abstract class LiveScreen(ctx: CarContext) : Screen(ctx) {
 class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
     override fun onGetTemplate(): Template {
         notReady()?.let { return it }
-        // Ab Car-API 4: Auto von oben als großes Bild wie auf der Live-Seite der Handy-App
-        return if (api >= 4) carPane() else zoneGrid()
-    }
-
-    private fun carPane(): Template {
-        val s = repo.state.value!!
-        val img = CarBitmap.render(s, ::presetInfo, scale = 3f)
-        val pane = Pane.Builder().setImage(CarIcon.Builder(IconCompat.createWithBitmap(img)).build())
-        DISPLAY_ORDER.forEach { n ->
-            val c = s.channels[n - 1]
-            val e = if (s.sync) s.channels[0] else c
-            pane.addRow(Row.Builder()
-                .setTitle(repo.channelName(n))
-                .addText(if (e.on) "${presetName(e.preset)} · ${pct(c.bri)} %" else "Aus")
-                .setImage(if (e.on) swatchIcon(e.preset) else icon(R.drawable.ic_car_bulb, GREY), Row.IMAGE_TYPE_SMALL)
-                .build())
-        }
-        pane.addAction(Action.Builder().setTitle("Zonen").setIcon(icon(R.drawable.ic_car_bulb, ON_AMBER))
-            .setBackgroundColor(AMBER)
-            .setOnClickListener { screenManager.push(ZoneListScreen(carContext)) }.build())
-        pane.addAction(Action.Builder().setTitle(if (s.sync) "Sync an" else "Sync aus")
-            .setIcon(icon(R.drawable.ic_car_sync, if (s.sync) AMBER else GREY))
-            .setOnClickListener { repo.setSync(!s.sync) }.build())
-        val b = PaneTemplate.Builder(pane.build())
-        val all = action(R.drawable.ic_car_all) { screenManager.push(ChannelScreen(carContext, 0)) }
-        if (api >= 7) b.setHeader(Header.Builder().setTitle("Ambiente").setStartHeaderAction(Action.APP_ICON).addEndHeaderAction(all).build())
-        else { b.setTitle("Ambiente"); b.setHeaderAction(Action.APP_ICON) }
-        return b.build()
-    }
-
-    /** Bisherige Kachel-Startseite für ältere Autoradios (Car-API < 4) */
-    private fun zoneGrid(): Template {
-        val s = repo.state.value!!
-        val items = ItemList.Builder()
-        s.channels.forEachIndexed { i, c ->
-            items.addItem(GridItem.Builder()
-                .setTitle(repo.channelName(i + 1))
-                .setText(if (c.on) "${presetName(c.preset)} · ${pct(c.bri)} %" else "aus")
-                .setImage(if (c.on) swatchIcon(c.preset) else icon(R.drawable.ic_car_bulb, GREY))
-                .setOnClickListener { screenManager.push(ChannelScreen(carContext, if (s.sync) 0 else i + 1)) }
-                .build())
-        }
-        items.addItem(GridItem.Builder().setTitle("Alle").setText(if (s.channels.any { it.on }) "an" else "aus")
-            .setImage(icon(R.drawable.ic_car_all)).setOnClickListener { screenManager.push(ChannelScreen(carContext, 0)) }.build())
-        items.addItem(GridItem.Builder().setTitle("Sync").setText(if (s.sync) "an" else "aus")
-            .setImage(icon(R.drawable.ic_car_sync, if (s.sync) AMBER else GREY)).setOnClickListener { repo.setSync(!s.sync) }.build())
-        val b = GridTemplate.Builder().setSingleList(items.build())
-        b.setTitle("Ambiente"); b.setHeaderAction(Action.APP_ICON)
-        return b.build()
-    }
-}
-
-/** Auswahl der Zone, die gesteuert werden soll (Reihenfolge wie im Auto: Dashboard, Türen, Mittelkonsole, Fußraum) */
-class ZoneListScreen(ctx: CarContext) : LiveScreen(ctx) {
-    override fun onGetTemplate(): Template {
-        notReady()?.let { return it }
         val s = repo.state.value!!
         val list = ItemList.Builder()
+        // Je Zone ein Mini-Auto von oben, in dem nur diese Zone in ihrer aktuellen Farbe leuchtet
         DISPLAY_ORDER.forEach { n ->
             val c = s.channels[n - 1]
             val e = if (s.sync) s.channels[0] else c
             list.addItem(Row.Builder()
                 .setTitle(repo.channelName(n))
                 .addText(if (e.on) "${presetName(e.preset)} · ${pct(c.bri)} %" else "Aus")
-                .setImage(if (e.on) swatchIcon(e.preset) else icon(R.drawable.ic_car_bulb, GREY))
+                .setImage(carIcon(s, n), Row.IMAGE_TYPE_LARGE)
                 .setBrowsable(true)
                 .setOnClickListener { screenManager.push(ChannelScreen(carContext, if (s.sync) 0 else n)) }
                 .build())
         }
-        list.addItem(Row.Builder().setTitle("Alle").addText(if (s.channels.any { it.on }) "an" else "aus")
-            .setImage(icon(R.drawable.ic_car_all, AMBER)).setBrowsable(true)
-            .setOnClickListener { screenManager.push(ChannelScreen(carContext, 0)) }.build())
+        list.addItem(Row.Builder()
+            .setTitle("Alle")
+            .addText(if (s.channels.any { it.on }) "an" else "aus")
+            .setImage(carIcon(s, null), Row.IMAGE_TYPE_LARGE)
+            .setBrowsable(true)
+            .setOnClickListener { screenManager.push(ChannelScreen(carContext, 0)) }
+            .build())
+
+        val syncAction = Action.Builder().setTitle(if (s.sync) "Sync an" else "Sync aus")
+            .setIcon(icon(R.drawable.ic_car_sync, if (s.sync) ON_AMBER else null))
+            .setBackgroundColor(if (s.sync) AMBER else GREY)
+            .setOnClickListener { repo.setSync(!s.sync) }.build()
+        // Ältere Autoradios kennen keine Tasten in der Liste: dann Sync als eigene Zeile
+        if (api < 8) list.addItem(Row.Builder().setTitle("Sync").addText(if (s.sync) "an" else "aus")
+            .setImage(icon(R.drawable.ic_car_sync, if (s.sync) AMBER else GREY))
+            .setOnClickListener { repo.setSync(!s.sync) }.build())
+
         val b = ListTemplate.Builder().setSingleList(list.build())
-        val title = if (s.sync) "Zonen · Sync an" else "Zonen"
-        if (api >= 7) b.setHeader(Header.Builder().setTitle(title).setStartHeaderAction(Action.BACK).build())
-        else { b.setTitle(title); b.setHeaderAction(Action.BACK) }
+        if (api >= 8) b.addAction(syncAction)
+        if (api >= 7) b.setHeader(Header.Builder().setTitle("Ambiente").setStartHeaderAction(Action.APP_ICON).build())
+        else { b.setTitle("Ambiente"); b.setHeaderAction(Action.APP_ICON) }
         return b.build()
     }
+
+    private fun carIcon(s: de.ambiente.licht.LightState, only: Int?): CarIcon =
+        CarIcon.Builder(IconCompat.createWithBitmap(CarBitmap.render(s, ::presetInfo, scale = 1f, only = only))).build()
 }
 
 // ---------------------------------------------------------------------- Kanal (0 = alle)

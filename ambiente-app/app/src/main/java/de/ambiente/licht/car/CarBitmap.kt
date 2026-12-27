@@ -27,8 +27,9 @@ object CarBitmap {
     private const val AMBER = 0xFFFFB86B.toInt()
     private const val OFF = 0xFF3A4050.toInt()
 
-    /** @param colorsOf liefert die LED-Farben (0xRRGGBB) und den Effekt-Typ eines Presets, null = unbekannt */
-    fun render(s: LightState, colorsOf: (Int) -> Pair<Int, List<Int>>?, scale: Float = 2f, dim: Boolean = false): Bitmap {
+    /** @param only nur diese Zone leuchten lassen, null = alle
+     *  @param colorsOf liefert die LED-Farben (0xRRGGBB) und den Effekt-Typ eines Presets, null = unbekannt */
+    fun render(s: LightState, colorsOf: (Int) -> Pair<Int, List<Int>>?, scale: Float = 2f, dim: Boolean = false, only: Int? = null): Bitmap {
         val bmp = Bitmap.createBitmap((W * scale).toInt(), (H * scale).toInt(), Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         cv.scale(scale, scale)
@@ -36,7 +37,8 @@ object CarBitmap {
 
         // Wie die Firmware: bei Sync gelten Preset und An/Aus von Kanal 1, die Helligkeit bleibt je Kanal
         fun eff(n: Int) = if (s.sync) s.channels.firstOrNull() else s.channels.getOrNull(n - 1)
-        fun lit(n: Int) = eff(n)?.on == true && (s.channels.getOrNull(n - 1)?.bri ?: 0) > 0
+        // only = nur diese Zone leuchtet (Mini-Auto je Zeile), die anderen nur als Umriss
+        fun lit(n: Int) = (only == null || only == n) && eff(n)?.on == true && (s.channels.getOrNull(n - 1)?.bri ?: 0) > 0
         fun cols(n: Int): IntArray {
             val info = eff(n)?.let { colorsOf(it.preset) } ?: return intArrayOf(0xFF6B7385.toInt())
             val (type, c) = info
