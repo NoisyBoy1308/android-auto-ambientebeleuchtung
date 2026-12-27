@@ -146,7 +146,8 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
             .setOnClickListener { screenManager.push(ChannelScreen(carContext, 0)) }
             .build())
 
-        val syncAction = Action.Builder().setTitle(if (s.sync) "Sync an" else "Sync aus")
+        // Tasten in Listen dürfen nur ein Symbol haben; der Zustand steht deshalb zusätzlich im Titel
+        val syncAction = Action.Builder()
             .setIcon(icon(R.drawable.ic_car_sync, if (s.sync) ON_AMBER else null))
             .setBackgroundColor(if (s.sync) AMBER else GREY)
             .setOnClickListener { repo.setSync(!s.sync) }.build()
@@ -157,8 +158,9 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
 
         val b = ListTemplate.Builder().setSingleList(list.build())
         if (api >= 8) b.addAction(syncAction)
-        if (api >= 7) b.setHeader(Header.Builder().setTitle("Ambiente").setStartHeaderAction(Action.APP_ICON).build())
-        else { b.setTitle("Ambiente"); b.setHeaderAction(Action.APP_ICON) }
+        val title = if (api >= 8) "Ambiente · Sync ${if (s.sync) "an" else "aus"}" else "Ambiente"
+        if (api >= 7) b.setHeader(Header.Builder().setTitle(title).setStartHeaderAction(Action.APP_ICON).build())
+        else { b.setTitle(title); b.setHeaderAction(Action.APP_ICON) }
         return b.build()
     }
 
