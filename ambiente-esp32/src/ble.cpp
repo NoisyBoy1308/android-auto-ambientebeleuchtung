@@ -1,11 +1,13 @@
 #include "ble.h"
 #include "config.h"
+#include "fwupdate.h"
 #include <NimBLEDevice.h>
 
 // Eigene UUIDs des Ambiente-Dienstes
 #define SVC_UUID "8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001"
 #define RX_UUID  "8a1c0002-5b6e-4f43-9d2a-6d1f0a7e0001"
 #define TX_UUID  "8a1c0003-5b6e-4f43-9d2a-6d1f0a7e0001"
+#define FW_UUID  "8a1c0004-5b6e-4f43-9d2a-6d1f0a7e0001"   // Firmware-Daten
 
 static NimBLEServer* server = nullptr;
 static NimBLECharacteristic* tx = nullptr;
@@ -73,6 +75,13 @@ class RxCb : public NimBLECharacteristicCallbacks {
   }
 };
 
+class FwCb : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* c) override {
+    std::string v = c->getValue();
+    fwOnData((const uint8_t*)v.data(), v.size());
+  }
+};
+
 void bleBegin() {
   rxQueue = xQueueCreate(8, RX_LINE_LEN);
   NimBLEDevice::init(BLE_NAME);
@@ -91,6 +100,10 @@ void bleBegin() {
   rx->setCallbacks(new RxCb());
   tx = svc->createCharacteristic(
       TX_UUID, NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN);
+  NimBLECharacteristic* fw = svc->createCharacteristic(
+      FW_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN,
+      4 + FW_PAYLOAD_MAX);
+  fw->setCallbacks(new FwCb());
   svc->start();
 
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();

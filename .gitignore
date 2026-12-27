@@ -16,3 +16,6 @@ local.properties
 
 # Zugangsdaten der Firmware (Vorlage: ambiente-esp32/include/secrets.example.h)
 ambiente-esp32/include/secrets.h
+
+# Mitgelieferte ESP32-Firmware (wird beim Bauen der App kopiert)
+ambiente-app/app/src/main/assets/firmware.bin

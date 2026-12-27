@@ -103,11 +103,13 @@ flowchart TB
     effects["effects.cpp<br/>eingebaute Presets 0–8,<br/>renderPreset, applyTransition"]
     ble["ble.cpp<br/>NimBLE, Kopplung mit PIN,<br/>Empfangspuffer, Aufteilen"]
     ota["ota.cpp<br/>Hotspot, ArduinoOTA,<br/>HTTP-Upload, Rollback"]
+    fwu["fwupdate.cpp<br/>Update per Bluetooth,<br/>SHA-256, LED-Signale"]
     cfg["config.h / secrets.h<br/>Pins, Grenzen, PIN, Passwort"]
     fastled[("FastLED")]
     nimble[("NimBLE-Arduino")]
 
-    main --> state & presets & effects & ble & ota
+    main --> state & presets & effects & ble & ota & fwu
+    ble --> fwu
     presets --> effects
     effects --> fastled
     main --> fastled
@@ -175,16 +177,53 @@ Das verzögerte Speichern schont den Flash, wenn die Helligkeit mehrmals hintere
 
 ### Firmware-Update und Rollback
 
+Zwei Wege führen zum gleichen Ergebnis: Die neue Firmware landet in der inaktiven OTA-Partition und muss sich nach dem Neustart bewähren.
+
 ```mermaid
 flowchart TB
-    A["Hotspot an<br/>(BLE 'ota', BOOT-Taste 3 s,<br/>Testplatine: immer)"] --> B["WLAN 'Ambiente-ESP32'<br/>192.168.4.1"]
-    B --> C1["ArduinoOTA<br/>pio run -e auto-ota"]
-    B --> C2["HTTP-Upload<br/>POST /update"]
-    C1 & C2 --> D["in inaktive<br/>OTA-Partition schreiben"] --> E["Neustart mit neuer Firmware"]
+    subgraph BLE["Aus der App per Bluetooth"]
+        A1["App bringt firmware.bin mit<br/>(Version aus AMBIENTE_FW_VERSION)"] --> A2["fwbegin Größe sha256"]
+        A2 --> A3["Daten an FW-Characteristic<br/>Offset + 240 Byte, 8-KB-Fenster"]
+        A3 --> A4["fwend: SHA-256 prüfen"]
+    end
+    subgraph WIFI["Über den Hotspot"]
+        B0["Hotspot an<br/>(BLE 'ota', BOOT-Taste 3 s)"] --> B1["ArduinoOTA oder<br/>HTTP POST /update"]
+    end
+    A4 --> D["in inaktive<br/>OTA-Partition schreiben"]
+    B1 --> D
+    D --> E["Neustart mit neuer Firmware"]
     E --> F{"30 s ohne<br/>Absturz?"}
     F -- ja --> G["als gültig markieren"]
     F -- "nein (Neustart)" --> H["Bootloader nimmt wieder<br/>die vorherige Firmware"]
-    B -. "10 min ohne Verbindung" .-> I["Hotspot aus"]
+    B0 -. "10 min ohne Verbindung" .-> I["Hotspot aus"]
+```
+
+```mermaid
+sequenceDiagram
+    participant A as App
+    participant E as ESP32
+    participant L as LEDs
+
+    A->>E: fwbegin 1132880 <sha256>
+    E-->>A: ok
+    E->>L: blau atmen
+    loop bis alle Bytes bestätigt
+        A->>E: Pakete (Offset + Daten), max. 8 KB unbestätigt
+        E-->>A: {"t":"fw","rx":n} alle 4 KB
+        opt Lücke (Puffer war voll)
+            E-->>A: {"t":"fw","rx":n,"resync":1}
+            A->>E: ab n erneut senden
+        end
+    end
+    A->>E: fwend
+    alt Prüfsumme stimmt
+        E-->>A: {"t":"fw","done":1}
+        E->>L: 3× grün blinken
+        E->>E: Neustart mit neuer Firmware
+    else Fehler / Verbindung weg / 15 s ohne Daten
+        E-->>A: {"t":"fw","err":"…"}
+        E->>L: 3× rot blinken, bisherige Firmware läuft weiter
+    end
 ```
 
 Hotspot-Passwort und OTA-Passwort sind gleich (`OTA_AP_PASS` in `secrets.h`).
@@ -194,6 +233,7 @@ Hotspot-Passwort und OTA-Passwort sind gleich (`OTA_AP_PASS` in `secrets.h`).
 - Gerätename `Ambiente`, ein GATT-Dienst `8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001`
   - RX `…0002` (schreiben): eine Befehlszeile
   - TX `…0003` (Benachrichtigung): ein JSON-Objekt pro Zeile, Ende `\n`, in MTU-große Stücke aufgeteilt
+  - FW `…0004` (schreiben ohne Antwort): Firmware-Daten beim Update per Bluetooth
 - Kopplung mit 6-stelliger PIN (`BLE_PASSKEY`); ungekoppelte Geräte können weder lesen noch schreiben.
 - **Kopplungsfenster:** Neue Geräte können sich nur in den ersten 60 s nach Zündung an koppeln (`BLE_PAIR_WINDOW_MS`); nach 3 Fehlversuchen schließt das Fenster früher (`BLE_PAIR_MAX_FAILS`). Außerhalb des Fensters beantwortet der ESP32 eine Kopplungsanfrage mit einer Zufalls-PIN, sodass sie scheitert, und trennt die Verbindung. Gekoppelte Geräte verbinden sich jederzeit. Über USB öffnet `pair` das Fenster von Hand.
 - Groß- und Kleinschreibung der Befehle ist egal. Die vollständige Liste steht in [`ambiente-esp32/README.md`](../ambiente-esp32/README.md).

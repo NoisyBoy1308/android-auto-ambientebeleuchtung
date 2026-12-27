@@ -396,7 +396,7 @@ private fun SettingsDialog(s: LightState?, ready: Boolean, vm: AmbienteViewModel
                     }
                 }
                 if (s == null) {
-                    Text("LED-Anzahl und Update-Hotspot erscheinen nach der ersten Verbindung mit dem ESP32.")
+                    Text("LED-Anzahl und Firmware erscheinen nach der ersten Verbindung mit dem ESP32.")
                     return@Column
                 }
                 Card {
@@ -406,14 +406,7 @@ private fun SettingsDialog(s: LightState?, ready: Boolean, vm: AmbienteViewModel
                         s.channels.forEachIndexed { i, c -> LedCountRow(names.getOrElse(i) { "Kanal ${i + 1}" }, c.leds) { vm.setLedCount(i + 1, it) } }
                     }
                 }
-                if (ready) Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Firmware-Update", fontWeight = FontWeight.SemiBold)
-                        OutlinedButton(onClick = { vm.enableOta() }, enabled = !s.ota) {
-                            Text(if (s.ota) "Update-Hotspot ist an" else "Update-Hotspot einschalten")
-                        }
-                    }
-                }
+                FirmwareCard(s, ready, vm)
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Verbindung", fontWeight = FontWeight.SemiBold)
@@ -451,4 +444,53 @@ private fun NameRow(ch: Int, value: String, onSet: (String) -> Unit) {
             label = { Text("Kanal $ch") }, modifier = Modifier.weight(1f))
         TextButton(onClick = { onSet(text) }, enabled = text.trim().isNotEmpty() && text.trim() != value) { Text("OK") }
     }
+}
+
+@Composable
+private fun FirmwareCard(s: LightState, ready: Boolean, vm: AmbienteViewModel) {
+    val status by vm.fwStatus.collectAsStateWithLifecycle()
+    val supported by vm.fwSupported.collectAsStateWithLifecycle()
+    val bundled = vm.bundledFwVersion
+    var confirm by remember { mutableStateOf(false) }
+    val busy = status is FwStatus.Running || status == FwStatus.Finishing
+    Card {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Firmware", fontWeight = FontWeight.SemiBold)
+            Text("ESP32: " + (if (s.fw > 0) "Version ${s.fw}" else "ältere Version") +
+                    " · in der App: " + (bundled?.let { "Version $it" } ?: "keine"),
+                style = MaterialTheme.typography.bodySmall)
+            when (val f = status) {
+                is FwStatus.Running -> {
+                    LinearProgressIndicator(progress = { f.done.toFloat() / f.total }, modifier = Modifier.fillMaxWidth())
+                    Text("${f.done * 100 / f.total} % – Zündung anlassen, die LEDs atmen blau.", style = MaterialTheme.typography.bodySmall)
+                }
+                FwStatus.Finishing -> Text("Prüfen und aktivieren …", style = MaterialTheme.typography.bodySmall)
+                FwStatus.Done -> Text("Update erfolgreich. Die LEDs blinken 3× grün, dann startet der ESP32 neu.",
+                    style = MaterialTheme.typography.bodySmall)
+                is FwStatus.Failed -> Text("Update fehlgeschlagen: ${f.msg}. Die bisherige Firmware läuft weiter.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                FwStatus.Idle -> {}
+            }
+            if (ready && bundled != null && supported) {
+                Button(onClick = { confirm = true }, enabled = !busy) {
+                    Text(if (bundled > s.fw) "Auf Version $bundled aktualisieren" else "Version $bundled erneut aufspielen")
+                }
+            }
+            if (ready && bundled != null && !supported) {
+                Text("Die Firmware auf dem ESP32 kann noch kein Update per Bluetooth. Einmal über den Hotspot oder USB aktualisieren.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (ready) OutlinedButton(onClick = { vm.enableOta() }, enabled = !s.ota && !busy) {
+                Text(if (s.ota) "Update-Hotspot ist an" else "Update-Hotspot einschalten")
+            }
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Firmware aktualisieren?") },
+        text = { Text("Version $bundled wird per Bluetooth übertragen. Das dauert etwa 1–2 Minuten. " +
+                "Zündung währenddessen anlassen. Bei einem Abbruch läuft die bisherige Firmware weiter.") },
+        confirmButton = { TextButton(onClick = { confirm = false; vm.resetFirmwareStatus(); vm.startFirmwareUpdate() }) { Text("Starten") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Abbrechen") } },
+    )
 }

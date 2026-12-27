@@ -103,11 +103,13 @@ flowchart TB
     effects["effects.cpp<br/>built-in presets 0–8,<br/>renderPreset, applyTransition"]
     ble["ble.cpp<br/>NimBLE, passkey pairing,<br/>RX queue, TX chunking"]
     ota["ota.cpp<br/>hotspot, ArduinoOTA,<br/>HTTP upload, rollback"]
+    fwu["fwupdate.cpp<br/>update over Bluetooth,<br/>SHA-256, LED signals"]
     cfg["config.h / secrets.h<br/>pins, limits, PIN, password"]
     fastled[("FastLED")]
     nimble[("NimBLE-Arduino")]
 
-    main --> state & presets & effects & ble & ota
+    main --> state & presets & effects & ble & ota & fwu
+    ble --> fwu
     presets --> effects
     effects --> fastled
     main --> fastled
@@ -175,16 +177,53 @@ Debounced saving keeps flash wear low when brightness is changed repeatedly.
 
 ### Firmware update and rollback
 
+Two ways lead to the same result: the new firmware is written to the inactive OTA partition and must prove itself after the restart.
+
 ```mermaid
 flowchart TB
-    A["Hotspot on<br/>(BLE 'ota', BOOT button 3 s,<br/>test board: always)"] --> B["Wi-Fi 'Ambiente-ESP32'<br/>192.168.4.1"]
-    B --> C1["ArduinoOTA<br/>pio run -e auto-ota"]
-    B --> C2["HTTP upload<br/>POST /update"]
-    C1 & C2 --> D["write to inactive<br/>OTA partition"] --> E["reboot into new firmware"]
+    subgraph BLE["From the app over Bluetooth"]
+        A1["app bundles firmware.bin<br/>(version from AMBIENTE_FW_VERSION)"] --> A2["fwbegin size sha256"]
+        A2 --> A3["data to FW characteristic<br/>offset + 240 bytes, 8 KB window"]
+        A3 --> A4["fwend: check SHA-256"]
+    end
+    subgraph WIFI["Over the hotspot"]
+        B0["hotspot on<br/>(BLE 'ota', BOOT button 3 s)"] --> B1["ArduinoOTA or<br/>HTTP POST /update"]
+    end
+    A4 --> D["write to inactive<br/>OTA partition"]
+    B1 --> D
+    D --> E["reboot into new firmware"]
     E --> F{"runs 30 s<br/>without crash?"}
     F -- yes --> G["mark valid"]
     F -- "no (reset)" --> H["bootloader rolls back<br/>to previous firmware"]
-    B -. "10 min without client" .-> I["hotspot off"]
+    B0 -. "10 min without client" .-> I["hotspot off"]
+```
+
+```mermaid
+sequenceDiagram
+    participant A as App
+    participant E as ESP32
+    participant L as LEDs
+
+    A->>E: fwbegin 1132880 <sha256>
+    E-->>A: ok
+    E->>L: breathe blue
+    loop until all bytes confirmed
+        A->>E: chunks (offset + data), max. 8 KB unconfirmed
+        E-->>A: {"t":"fw","rx":n} every 4 KB
+        opt gap (buffer was full)
+            E-->>A: {"t":"fw","rx":n,"resync":1}
+            A->>E: resend from n
+        end
+    end
+    A->>E: fwend
+    alt checksum ok
+        E-->>A: {"t":"fw","done":1}
+        E->>L: blink green 3×
+        E->>E: restart into new firmware
+    else error / connection lost / 15 s without data
+        E-->>A: {"t":"fw","err":"…"}
+        E->>L: blink red 3×, previous firmware keeps running
+    end
 ```
 
 The hotspot password and the OTA password are the same (`OTA_AP_PASS` in `secrets.h`).
@@ -194,6 +233,7 @@ The hotspot password and the OTA password are the same (`OTA_AP_PASS` in `secret
 - Device name `Ambiente`, one GATT service `8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001`
   - RX `…0002` (write): one command line
   - TX `…0003` (notify): one JSON object per line, terminated by `\n`, split into MTU-sized chunks
+  - FW `…0004` (write without response): firmware data during a Bluetooth update
 - Pairing with a 6-digit passkey (`BLE_PASSKEY`); unpaired devices cannot read or write.
 - **Pairing window:** new devices can only pair during the first 60 s after the ignition is switched on (`BLE_PAIR_WINDOW_MS`); 3 failed attempts close it early (`BLE_PAIR_MAX_FAILS`). Outside the window the ESP32 answers a pairing request with a random passkey, so it fails, and drops the connection. Bonded devices reconnect at any time. Over USB, `pair` opens the window manually.
 - Commands are case-insensitive. The full list is in [`ambiente-esp32/README.md`](../ambiente-esp32/README.md).

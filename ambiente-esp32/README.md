@@ -23,6 +23,18 @@ LED-Masse und ESP-Masse verbinden. LEDs aus dem 5-V-Netzteil versorgen.
 `status`, `presets`, `ign 1|0`, `preset <k> <id>`, `bri <k> <0-255>`, `power <k> 1|0`,
 `sync 1|0`, `start <typ> <ms>`, `end <typ> <ms>`, `ota` (Kanal 0 = alle).
 
+## Firmware-Update per Bluetooth (aus der App)
+
+- Version: `FW_VERSION` in `include/version.h`, bei jeder neuen Firmware erhöhen. Der ESP32 meldet sie im Zustand (`"fw"`), die App liest sie aus der mitgelieferten `firmware.bin` (Kennung `AMBIENTE_FW_VERSION=<n>;`).
+- Ablauf:
+  1. `fwbegin <bytes> <sha256-hex>` über RX → `{"t":"ok","cmd":"fwbegin"}`
+  2. Daten an die Characteristic FW `8a1c0004-…` (Schreiben ohne Antwort): je Paket 4 Byte Offset (little endian) + bis zu 240 Byte.
+     Der ESP32 bestätigt alle 4 KB und am Ende mit `{"t":"fw","rx":<bytes>}`. Bei einer Lücke meldet er `{"t":"fw","rx":<bytes>,"resync":1}`, die App sendet dann ab dort weiter. Die App hält höchstens 8 KB unbestätigt.
+  3. `fwend` → SHA-256 prüfen, Firmware aktivieren, `{"t":"fw","done":1}`, 3× grün blinken, Neustart.
+  - `fwabort` bricht ab. Fehler: `{"t":"fw","err":"…"}`, 3× rot blinken, die bisherige Firmware läuft weiter.
+  - Abbruch auch bei getrennter Verbindung oder 15 s ohne Daten.
+- Während der Übertragung atmen alle LEDs blau.
+
 ## Rollback
 
 Neue Firmware wird erst nach 30 s fehlerfreier Laufzeit bestätigt. Startet sie vorher neu,

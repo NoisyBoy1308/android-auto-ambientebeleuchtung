@@ -17,7 +17,7 @@ Gebaut und getestet in einem Auto (Ford Explorer EV, 2026). Fahrzeugspezifisch s
 - Läuft ohne Handy: Der letzte Zustand wird im ESP32 gespeichert
 - Android-Auto-Oberfläche aus den Vorlagen der Car App Library: Kanäle, Favoriten, Farben, Helligkeit ±5 %, an/aus, Sync
 - Einstellungen lassen sich in der App auch offline ändern und werden beim nächsten Verbinden übertragen
-- Firmware-Updates über den eigenen WLAN-Hotspot des ESP32, mit automatischem Rollback
+- Firmware-Updates aus der App per Bluetooth (die App bringt die Firmware mit) oder über den eigenen WLAN-Hotspot des ESP32, mit automatischem Rollback; während des Updates atmen die LEDs blau, bei Erfolg blinken sie 3× grün
 
 ## Funktionsweise
 
@@ -83,13 +83,18 @@ cp include/secrets.example.h include/secrets.h   # eigene Bluetooth-PIN und eige
 pio run -e auto -t upload                        # erstes Flashen per USB
 ```
 
-Spätere Updates drahtlos: Hotspot einschalten (App → Einstellungen → Firmware-Update, oder BOOT-Taste 3 s halten), den Rechner mit dem WLAN `Ambiente-ESP32` verbinden, dann
+Spätere Updates drahtlos, auf zwei Wegen:
+
+- **Aus der App per Bluetooth** (ab Firmware-Version 2 auf dem ESP32): Die App enthält die Firmware, mit der sie gebaut wurde. Einstellungen → Firmware → *Aktualisieren*. Dauert etwa 1–2 Minuten; Zündung anlassen. Die LEDs atmen blau, blinken bei Erfolg 3× grün (bei einem Fehler rot), danach startet der ESP32 neu. Bricht die Übertragung ab, läuft die bisherige Firmware weiter.
+- **Über den Hotspot:** Hotspot einschalten (App → Einstellungen → Firmware-Update, oder BOOT-Taste 3 s halten), den Rechner mit dem WLAN `Ambiente-ESP32` verbinden, dann
 
 ```sh
 AMBIENTE_OTA_PASS=<dein Hotspot-Passwort> pio run -e auto-ota -t upload
 ```
 
 oder im Browser unter `http://192.168.4.1` die `firmware.bin` hochladen. Neue Firmware gilt nach 30 s ohne Absturz als bestätigt, sonst startet der ESP32 wieder die vorherige.
+
+Bei jeder neuen Firmware `FW_VERSION` in `include/version.h` erhöhen; die App vergleicht sie mit der Version, die der ESP32 meldet.
 
 ### 2. Arduino Nano
 
@@ -105,8 +110,11 @@ Benötigt das Android-SDK (Android Studio oder Kommandozeilen-Tools) und JDK 17 
 
 ```sh
 cd ambiente-app
-./gradlew assembleDebug
+./gradlew assembleDebug                         # liefert ../ambiente-esp32/.pio/build/auto/firmware.bin mit
+./gradlew assembleDebug -PfirmwareEnv=testbank  # stattdessen die Firmware der Testplatine
 ```
+
+Zuerst die Firmware bauen, damit die App die aktuelle Version mitbringt. Ohne Firmware-Build funktioniert die App, bietet aber kein Update per Bluetooth an.
 
 Die APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`. Beim ersten Start fragt die App nach der Berechtigung „Geräte in der Nähe“, findet den ESP32 und koppelt; Android fragt dabei die PIN aus `secrets.h` ab. Neue Handys lassen sich nur in der ersten Minute nach Zündung an koppeln (nach 3 Fehlversuchen schließt das Fenster früher); gekoppelte Handys verbinden sich jederzeit.
 

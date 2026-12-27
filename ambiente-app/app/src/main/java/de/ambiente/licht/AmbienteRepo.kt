@@ -12,7 +12,17 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import kotlin.math.roundToInt
+
+/** Stand eines Firmware-Updates per Bluetooth */
+sealed class FwStatus {
+    data object Idle : FwStatus()
+    data class Running(val done: Int, val total: Int) : FwStatus()
+    data object Finishing : FwStatus()
+    data object Done : FwStatus()
+    data class Failed(val msg: String) : FwStatus()
+}
 
 /**
  * Gemeinsamer Zustand für Handy-App und Android Auto (ein Prozess, eine BLE-Verbindung).
@@ -30,6 +40,8 @@ class AmbienteRepo private constructor(private val ctx: Context) {
         val DEFAULT_COLORS = listOf(0xFF0000, 0xFF6A00, 0x00FF00, 0x00FFC8, 0x0000FF, 0x7000FF)
         val DEFAULT_NAMES = listOf("Fußraum", "Türen", "Dashboard", "Mittelkonsole")
         fun isCarColor(id: Int) = id in CAR_COLOR_FIRST until CAR_COLOR_FIRST + CAR_COLOR_COUNT
+        private const val FW_PAYLOAD_MAX = 240      // wie FW_PAYLOAD_MAX in der Firmware
+        private const val FW_WINDOW = 8192          // unbestätigte Bytes (Puffer im ESP32: ~12 KB)
     }
 
     val ble = BleClient(ctx)
@@ -54,6 +66,15 @@ class AmbienteRepo private constructor(private val ctx: Context) {
     val channelNames = _names.asStateFlow()
 
     private val incoming = mutableListOf<Preset>()
+
+    // ------------------------------------------------------------------ Firmware-Update per Bluetooth
+    /** Mitgelieferte Firmware (assets/firmware.bin) und ihre Version, null = keine dabei */
+    private val fwImage: ByteArray? by lazy { runCatching { ctx.assets.open("firmware.bin").use { it.readBytes() } }.getOrNull() }
+    val bundledFwVersion: Int? by lazy { fwImage?.let { parseFwVersion(it) } }
+    private val _fw = MutableStateFlow<FwStatus>(FwStatus.Idle)
+    val fwStatus = _fw.asStateFlow()
+    private var fwSent = 0
+    private var fwAcked = 0
     private var colorsSynced = false
 
     // ------------------------------------------------------------------ Offline: Zwischenspeicher und Warteschlange
@@ -80,6 +101,8 @@ class AmbienteRepo private constructor(private val ctx: Context) {
                         _state.value = withPending(s)
                     }
                     "preset" -> runCatching { incoming.add(Protocol.parsePreset(o)) }
+                    "fw" -> onFwMessage(o)
+                    "ok" -> if (o.optString("cmd") == "fwbegin" && _fw.value is FwStatus.Running) fwPump()
                     "plist_end" -> {
                         espPresets = incoming.sortedBy { it.id }; incoming.clear()
                         prefs.edit().putString("cache_presets", JSONArray(espPresets.map { Protocol.presetJson(it) }).toString()).apply()
@@ -91,14 +114,18 @@ class AmbienteRepo private constructor(private val ctx: Context) {
                         _all.value = withPending(espPresets)
                         syncCarColors()
                     }
-                    "err" -> _messages.tryEmit("Fehler: " + o.optString("msg"))
+                    "err" -> if (o.optString("cmd").startsWith("fw") && fwBusy) fwFail(o.optString("msg"))
+                             else _messages.tryEmit("Fehler: " + o.optString("msg"))
                 }
             }
         }
         scope.launch {
             ble.conn.collect {
                 if (it == BleClient.Conn.READY) flushPending()
-                else { incoming.clear(); colorsSynced = false; flushPlists = 0 }
+                else {
+                    incoming.clear(); colorsSynced = false; flushPlists = 0
+                    if (fwBusy) fwFail("Verbindung getrennt")
+                }
             }
         }
     }
@@ -212,6 +239,64 @@ class AmbienteRepo private constructor(private val ctx: Context) {
         optimistic { it.copy(endAnim = type, endMs = m) }
     }
     fun enableOta() = ble.send("ota")
+
+    private val fwBusy get() = _fw.value is FwStatus.Running || _fw.value == FwStatus.Finishing
+
+    /** Mitgelieferte Firmware per Bluetooth übertragen */
+    fun startFirmwareUpdate() {
+        val img = fwImage ?: return
+        if (!online || !ble.fwSupported.value || fwBusy) return
+        fwSent = 0; fwAcked = 0
+        _fw.value = FwStatus.Running(0, img.size)
+        val sha = MessageDigest.getInstance("SHA-256").digest(img).joinToString("") { "%02x".format(it) }
+        ble.send("fwbegin ${img.size} $sha")      // Daten folgen nach dem "ok"
+    }
+
+    fun resetFirmwareStatus() { if (!fwBusy) _fw.value = FwStatus.Idle }
+
+    private fun onFwMessage(o: JSONObject) {
+        val img = fwImage ?: return
+        when {
+            o.has("err") -> fwFail(o.getString("err"))
+            o.optInt("done") == 1 -> _fw.value = FwStatus.Done
+            o.has("rx") && _fw.value is FwStatus.Running -> {
+                fwAcked = o.getInt("rx")
+                if (o.optInt("resync") == 1) fwSent = fwAcked     // Lücke: ab hier neu senden
+                _fw.value = FwStatus.Running(fwAcked, img.size)
+                if (fwAcked >= img.size) { _fw.value = FwStatus.Finishing; ble.send("fwend") } else fwPump()
+            }
+        }
+    }
+
+    /** Daten nachschieben, höchstens FW_WINDOW Bytes unbestätigt */
+    private fun fwPump() {
+        val img = fwImage ?: return
+        val payload = minOf(FW_PAYLOAD_MAX, ble.maxWrite - 4)
+        while (fwSent < img.size && fwSent - fwAcked < FW_WINDOW) {
+            val n = minOf(payload, img.size - fwSent)
+            val chunk = ByteArray(4 + n)
+            for (i in 0 until 4) chunk[i] = (fwSent shr (8 * i)).toByte()      // Offset, little endian
+            System.arraycopy(img, fwSent, chunk, 4, n)
+            if (!ble.sendData(chunk)) return
+            fwSent += n
+        }
+    }
+
+    private fun fwFail(msg: String) {
+        if (online && _fw.value is FwStatus.Running) ble.send("fwabort")
+        _fw.value = FwStatus.Failed(msg)
+    }
+
+    private fun parseFwVersion(img: ByteArray): Int? {
+        val mark = "AMBIENTE_FW_VERSION=".toByteArray()
+        outer@ for (i in 0..img.size - mark.size) {
+            for (j in mark.indices) if (img[i + j] != mark[j]) continue@outer
+            var k = i + mark.size; var v = 0; var digits = 0
+            while (k < img.size && img[k] in '0'.code.toByte()..'9'.code.toByte()) { v = v * 10 + (img[k] - '0'.code.toByte()); k++; digits++ }
+            return if (digits > 0) v else null
+        }
+        return null
+    }
 
     /** LED-Anzahl eines Kanals (1..4), 1..300 */
     fun setLedCount(ch: Int, n: Int) {
