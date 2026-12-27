@@ -3,7 +3,7 @@ import sys, csv, re, pcbnew
 pcb, bom_out, cpl_out = sys.argv[1:4]
 b = pcbnew.LoadBoard(pcb)
 # Drehkorrektur KiCad → JLCPCB (bekannte Abweichungen der Bibliotheksgehäuse)
-ROT = [(r'^SOT-23', 180), (r'^SOIC-', 270), (r'^CP_Elec_', 180)]
+ROT = [(r'^SOT-23', 180), (r'^SOIC-', 270), (r'^TO-263-', 180), (r'^SOT-89-', 180)]   # geprüft in der JLCPCB-Vorschau
 groups, rows = {}, []
 for fp in sorted(b.GetFootprints(), key=lambda f: (f.GetReference()[0], int(re.sub(r'\D', '', f.GetReference()) or 0))):
     ref = fp.GetReference()
