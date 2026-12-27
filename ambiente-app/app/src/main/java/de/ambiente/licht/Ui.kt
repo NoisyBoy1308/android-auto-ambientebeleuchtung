@@ -478,7 +478,7 @@ private fun SettingsDialog(s: LightState?, ready: Boolean, vm: AmbienteViewModel
                     AmbCard {
                         CardTitle("Verbindung")
                         OutlinedButton(onClick = { vm.searchNew(); onClose() }, Modifier.heightIn(min = 48.dp),
-                            border = BorderStroke(1.dp, Amb.LineStrong)) { Text("Anderen ESP32 suchen") }
+                            border = BorderStroke(1.dp, Amb.LineStrong), colors = ButtonDefaults.outlinedButtonColors(contentColor = Amb.Text)) { Text("Anderen ESP32 suchen") }
                     }
                 }
             }
@@ -554,7 +554,7 @@ private fun FirmwareCard(s: LightState, ready: Boolean, vm: AmbienteViewModel) {
                 style = MaterialTheme.typography.bodySmall, color = Amb.TextMuted)
         }
         if (ready) OutlinedButton(onClick = { vm.enableOta() }, enabled = !s.ota && !busy, modifier = Modifier.heightIn(min = 48.dp),
-            border = BorderStroke(1.dp, Amb.LineStrong)) {
+            border = BorderStroke(1.dp, Amb.LineStrong), colors = ButtonDefaults.outlinedButtonColors(contentColor = Amb.Text)) {
             Text(if (s.ota) "Update-Hotspot ist an" else "Update-Hotspot einschalten")
         }
     }

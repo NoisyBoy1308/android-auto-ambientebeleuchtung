@@ -131,7 +131,7 @@ private fun previewColor(p: Preset, pos: Float): Int {
 private fun LabeledSlider(label: String, value: Int, min: Int, max: Int, shown: String, onChange: (Int) -> Unit) {
     Column {
         Row { Text(label, Modifier.weight(1f), color = Amb.TextMuted); Text(shown, style = MaterialTheme.typography.bodyMedium) }
-        Slider(value = value.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = min.toFloat()..max.toFloat(), colors = ambSliderColors())
+        AmbSlider(value.toFloat(), { onChange(it.toInt()) }, range = min.toFloat()..max.toFloat())
     }
 }
 
@@ -164,11 +164,11 @@ fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit
                 Text("Farbton")
                 Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(
                     Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })))
-                Slider(value = h, onValueChange = { h = it }, valueRange = 0f..360f, colors = ambSliderColors())
+                AmbSlider(h, { h = it }, range = 0f..360f)
                 Text("Sättigung")
-                Slider(value = s, onValueChange = { s = it }, colors = ambSliderColors())
+                AmbSlider(s, { s = it })
                 Text("Helligkeit")
-                Slider(value = v, onValueChange = { v = it }, colors = ambSliderColors())
+                AmbSlider(v, { v = it })
                 Text("#%06X".format(current), style = MaterialTheme.typography.bodySmall)
             }
         },

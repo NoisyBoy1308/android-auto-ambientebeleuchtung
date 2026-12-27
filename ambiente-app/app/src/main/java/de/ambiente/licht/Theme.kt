@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -169,18 +171,33 @@ fun ambSliderColors() = SliderDefaults.colors(
     activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
 )
 
+/** Regler im Stil des Entwurfs: dicke Spur, senkrechter Griff, ohne Endpunkt */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AmbSlider(
+    value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
+    range: ClosedFloatingPointRange<Float> = 0f..1f, steps: Int = 0, onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val c = ambSliderColors()
+    val interaction = remember { MutableInteractionSource() }
+    Slider(
+        value = value, onValueChange = onValueChange, valueRange = range, steps = steps,
+        onValueChangeFinished = onValueChangeFinished, colors = c, modifier = modifier, interactionSource = interaction,
+        thumb = { SliderDefaults.Thumb(interactionSource = interaction, colors = c) },
+        track = { st -> SliderDefaults.Track(sliderState = st, colors = c, drawStopIndicator = null, drawTick = { _, _ -> }) },
+    )
+}
+
 /** Regler mit Beschriftung links und Wert rechts, wie im Entwurf */
 @Composable
 fun AmbSliderRow(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String,
-    onValueChange: (Float) -> Unit, onValueChangeFinished: (() -> Unit)? = null, steps: Int = 0, labelWidth: Dp = 80.dp,
+    onValueChange: (Float) -> Unit, onValueChangeFinished: (() -> Unit)? = null, steps: Int = 0, labelWidth: Dp = 64.dp,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.width(labelWidth), style = MaterialTheme.typography.bodyMedium, color = Amb.TextMuted)
-        Slider(
-            value = value, onValueChange = onValueChange, valueRange = range, steps = steps,
-            onValueChangeFinished = onValueChangeFinished, colors = ambSliderColors(), modifier = Modifier.weight(1f),
-        )
+        Text(label, Modifier.widthIn(min = labelWidth), style = MaterialTheme.typography.bodyMedium, color = Amb.TextMuted,
+            maxLines = 1, softWrap = false)
+        AmbSlider(value, onValueChange, Modifier.weight(1f), range, steps, onValueChangeFinished)
         Text(shown, Modifier.widthIn(min = 44.dp), style = MaterialTheme.typography.bodyMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
