@@ -44,6 +44,8 @@ class AmbienteCarService : CarAppService() {
 /** Basis: zeichnet neu, sobald sich Verbindung, Zustand, Presets oder Auto-Einstellungen ändern. */
 /** Akzentfarbe der Handy-App (Bernstein) und Grau für „aus“ */
 val AMBER: CarColor = CarColor.createCustom(0xFFFFB86B.toInt(), 0xFFFFB86B.toInt())
+val AMBER_DARK: CarColor = CarColor.createCustom(0xFF3A2E1E.toInt(), 0xFF3A2E1E.toInt())
+val ON_AMBER: CarColor = CarColor.createCustom(0xFF1A1206.toInt(), 0xFF1A1206.toInt())
 val GREY: CarColor = CarColor.createCustom(0xFF606060.toInt(), 0xFF606060.toInt())
 /** Anzeige-Reihenfolge der Kanäle: Dashboard 3, Türen 2, Mittelkonsole 4, Fußraum 1 */
 val DISPLAY_ORDER = listOf(3, 2, 4, 1)
@@ -139,8 +141,8 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
                 .setImage(if (e.on) swatchIcon(e.preset) else icon(R.drawable.ic_car_bulb, GREY), Row.IMAGE_TYPE_SMALL)
                 .build())
         }
-        pane.addAction(Action.Builder().setTitle("Zonen").setIcon(icon(R.drawable.ic_car_bulb))
-            .setFlags(Action.FLAG_PRIMARY)
+        pane.addAction(Action.Builder().setTitle("Zonen").setIcon(icon(R.drawable.ic_car_bulb, ON_AMBER))
+            .setBackgroundColor(AMBER)
             .setOnClickListener { screenManager.push(ZoneListScreen(carContext)) }.build())
         pane.addAction(Action.Builder().setTitle(if (s.sync) "Sync an" else "Sync aus")
             .setIcon(icon(R.drawable.ic_car_sync, if (s.sync) AMBER else GREY))
@@ -229,9 +231,9 @@ class ChannelScreen(ctx: CarContext, private val ch: Int) : LiveScreen(ctx) {
 
         val minus = action(R.drawable.ic_car_minus) { repo.stepBrightness(ch, -5) }
         val plus = action(R.drawable.ic_car_plus) { repo.stepBrightness(ch, +5) }
-        val colorsAction = Action.Builder().setIcon(icon(R.drawable.ic_car_palette, AMBER))
+        val colorsAction = Action.Builder().setIcon(icon(R.drawable.ic_car_palette, AMBER)).setBackgroundColor(AMBER_DARK)
             .setOnClickListener { screenManager.push(ColorScreen(carContext, ch)) }.build()
-        val powerAction = Action.Builder().setIcon(icon(R.drawable.ic_car_power))
+        val powerAction = Action.Builder().setIcon(icon(R.drawable.ic_car_power, if (on) ON_AMBER else null))
             .setBackgroundColor(if (on) AMBER else GREY)
             .setOnClickListener { repo.setPower(ch, !on) }.build()
 
