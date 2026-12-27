@@ -111,7 +111,7 @@ abstract class LiveScreen(ctx: CarContext) : Screen(ctx) {
     /** Farbmuster des aktuellen Presets (Auto-Farbe oder Preset) */
     protected fun swatchIcon(id: Int): CarIcon {
         val (type, cols) = presetInfo(id) ?: (Effects.SOLID to listOf(0x808080))
-        return CarIcon.Builder(IconCompat.createWithBitmap(swatch(type, cols))).build()
+        return CarIcon.Builder(IconCompat.createWithBitmap(circle(type, cols, true))).build()
     }
 
     protected fun mainColor(p: Preset?): CarColor {
@@ -157,8 +157,18 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
         return b.build()
     }
 
-    private fun carIcon(s: de.ambiente.licht.LightState, only: Int?): CarIcon =
-        CarIcon.Builder(IconCompat.createWithBitmap(CarBitmap.render(s, ::presetInfo, scale = 1f, only = only))).build()
+    /** Farbkreis der Zone (bei Sync die Farbe von Kanal 1); „Alle“ zeigt die Farben aller Zonen, aus = grauer Ring */
+    private fun carIcon(s: de.ambiente.licht.LightState, only: Int?): CarIcon {
+        val chans = if (only == null) DISPLAY_ORDER.map { s.channels[it - 1] } else listOf(s.channels[only - 1])
+        val lit = chans.map { if (s.sync) s.channels[0] else it }.filter { it.on }
+        val infos = lit.map { presetInfo(it.preset) ?: (Effects.SOLID to listOf(0x808080)) }
+        val bmp = when {
+            infos.isEmpty() -> circle(Effects.SOLID, emptyList(), on = false)
+            infos.size == 1 -> circle(infos[0].first, infos[0].second, on = true)
+            else -> circle(Effects.SOLID, infos.map { it.second.firstOrNull() ?: 0x808080 }.distinct(), on = true)
+        }
+        return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
+    }
 }
 
 // ---------------------------------------------------------------------- Kanal (0 = alle)
@@ -181,7 +191,7 @@ class ChannelScreen(ctx: CarContext, private val ch: Int) : LiveScreen(ctx) {
             items.addItem(GridItem.Builder()
                 .setTitle(p.name)
                 .apply { if (p.id == current && on) setText("aktiv") }
-                .setImage(CarIcon.Builder(IconCompat.createWithBitmap(swatch(p.type, p.colors))).build(), GridItem.IMAGE_TYPE_LARGE)
+                .setImage(CarIcon.Builder(IconCompat.createWithBitmap(circle(p.type, p.colors, true))).build(), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener { repo.setPreset(ch, p.id); if (!on) repo.setPower(ch, true) }
                 .build())
         }
@@ -227,7 +237,7 @@ class ColorScreen(ctx: CarContext, private val ch: Int) : LiveScreen(ctx) {
         repo.carColors.value.forEachIndexed { i, c ->
             items.addItem(GridItem.Builder()
                 .setTitle("Farbe ${i + 1}")
-                .setImage(CarIcon.Builder(IconCompat.createWithBitmap(swatch(Effects.SOLID, listOf(c)))).build(), GridItem.IMAGE_TYPE_LARGE)
+                .setImage(CarIcon.Builder(IconCompat.createWithBitmap(circle(Effects.SOLID, listOf(c), true))).build(), GridItem.IMAGE_TYPE_LARGE)
                 .setOnClickListener {
                     repo.applyCarColor(ch, i)
                     if (repo.state.value?.let { s -> (if (ch == 0) s.channels else listOf(s.channels[ch - 1])).none { it.on } } == true)
@@ -246,6 +256,28 @@ class ColorScreen(ctx: CarContext, private val ch: Int) : LiveScreen(ctx) {
 }
 
 // ---------------------------------------------------------------------- Vorschaubild
+
+/** Farbkreis: einfarbig oder Verlauf; aus = nur grauer Ring */
+fun circle(type: Int, colors: List<Int>, on: Boolean): Bitmap {
+    val size = 128
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val cv = Canvas(bmp)
+    val r = size / 2f - 6f
+    if (!on) {
+        cv.drawCircle(size / 2f, size / 2f, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 8f; color = 0xFF606060.toInt() })
+        return bmp
+    }
+    val cols = when {
+        type == Effects.RAINBOW -> intArrayOf(0xFFFF0000.toInt(), 0xFFFFFF00.toInt(), 0xFF00FF00.toInt(), 0xFF00FFFF.toInt(), 0xFF0000FF.toInt(), 0xFFFF00FF.toInt())
+        colors.size >= 2 -> colors.map { 0xFF000000.toInt() or it }.toIntArray()
+        else -> (colors.firstOrNull() ?: 0x808080).let { intArrayOf(0xFF000000.toInt() or it, 0xFF000000.toInt() or it) }
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(size / 2f - r, 0f, size / 2f + r, 0f, cols, null, Shader.TileMode.CLAMP)
+    }
+    cv.drawCircle(size / 2f, size / 2f, r, paint)
+    return bmp
+}
 
 fun swatch(type: Int, colors: List<Int>): Bitmap {
     val size = 128
