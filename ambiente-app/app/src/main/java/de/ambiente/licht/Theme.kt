@@ -184,7 +184,7 @@ fun AmbSlider(
         value = value, onValueChange = onValueChange, valueRange = range, steps = steps,
         onValueChangeFinished = onValueChangeFinished, colors = c, modifier = modifier, interactionSource = interaction,
         thumb = { SliderDefaults.Thumb(interactionSource = interaction, colors = c) },
-        track = { st -> SliderDefaults.Track(sliderState = st, colors = c, drawStopIndicator = null, drawTick = { _, _ -> }) },
+        track = { st: SliderState -> SliderDefaults.Track(sliderState = st, colors = c, drawStopIndicator = null) },
     )
 }
 
