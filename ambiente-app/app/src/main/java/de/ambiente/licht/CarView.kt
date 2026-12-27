@@ -34,6 +34,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 
 /**
  * Auto von oben mit den vier Lichtzonen, gezeichnet nach dem Entwurf (Koordinaten 390 × 400).
@@ -70,13 +73,15 @@ fun CarZones(
     s: LightState, presets: List<Preset>, names: List<String>,
     selected: Int, dim: Boolean, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
 ) {
+    // Wie die Firmware: bei Sync gelten Preset und An/Aus von Kanal 1, die Helligkeit bleibt je Kanal
     fun ch(n: Int) = s.channels.getOrNull(n - 1)
-    fun preset(n: Int) = ch(n)?.let { c -> presets.firstOrNull { it.id == c.preset } }
-    fun lit(n: Int) = ch(n)?.on == true && (ch(n)?.bri ?: 0) > 0
+    fun eff(n: Int) = if (s.sync) s.channels.firstOrNull() else ch(n)
+    fun preset(n: Int) = eff(n)?.let { c -> presets.firstOrNull { it.id == c.preset } }
+    fun lit(n: Int) = eff(n)?.on == true && (ch(n)?.bri ?: 0) > 0
     fun name(n: Int) = names.getOrElse(n - 1) { "Kanal $n" }
     fun sub(n: Int): String {
         val c = ch(n) ?: return ""
-        return if (!c.on) "Aus" else "${preset(n)?.name ?: "?"} · ${c.bri * 100 / 255} %"
+        return if (eff(n)?.on != true) "Aus" else "${preset(n)?.name ?: "?"} · ${c.bri * 100 / 255} %"
     }
     val allMarked = s.sync
 
@@ -124,10 +129,15 @@ private fun ZoneLabel(title: String, sub: String, selected: Boolean, alignEnd: B
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
+        // Feste Breite aus dem Entwurf: lange Namen werden verkleinert statt abgeschnitten
         val align = if (alignEnd) TextAlign.End else TextAlign.Start
-        Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
-        Text(sub, style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.92f),
-            color = Amb.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+        val t = MaterialTheme.typography.labelMedium.copy(color = Amb.Text, textAlign = align)
+        val st = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize * 0.92f,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, color = Amb.TextMuted, textAlign = align)
+        BasicText(title, Modifier.fillMaxWidth(), style = t, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = t.fontSize, stepSize = 0.5.sp))
+        BasicText(sub, Modifier.fillMaxWidth(), style = st, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = st.fontSize, stepSize = 0.5.sp))
     }
 }
 
