@@ -154,10 +154,11 @@ Während ein Firmware-Upload läuft, bleiben die LEDs dunkel.
 flowchart LR
     P["Kanal<br/>Preset + an/aus"] --> R["renderPreset<br/>Effekt, Farben, Tempo"]
     R --> B["Helligkeit<br/>immer je Kanal"]
-    B --> T{"Start oder Ende?"}
+    B --> F["Überblendung 1 s<br/>bei Wechsel von Preset oder an/aus"]
+    F --> T{"Start oder Ende?"}
     T -- ja --> TR["applyTransition<br/>Blende / Wischen /<br/>Mitte / Ränder"]
     T -- nein --> REV
-    TR --> REV["Richtung umkehren<br/>(LED_REVERSE)"]
+    TR --> REV["Richtung umkehren<br/>(je Kanal, rev)"]
     REV --> S["FastLED.show<br/>Strombegrenzung"]
 ```
 
@@ -324,18 +325,18 @@ sequenceDiagram
     R-->>U: "2 Offline-Änderung(en) übertragen"
 ```
 
-Die Warteschlange behält pro Schlüssel nur den letzten Befehl (`p<id>`, `start`, `end`, `leds<k>`). Bricht die Verbindung vor der Bestätigung ab, bleibt sie erhalten und wird beim nächsten Mal erneut gesendet. Wird ein offline angelegtes Preset wieder gelöscht, verschwindet es nur aus der Warteschlange.
+Die Warteschlange behält pro Schlüssel nur den letzten Befehl (`p<id>`, `start`, `end`, `leds<k>`, `rev<k>`). Bricht die Verbindung vor der Bestätigung ab, bleibt sie erhalten und wird beim nächsten Mal erneut gesendet. Wird ein offline angelegtes Preset wieder gelöscht, verschwindet es nur aus der Warteschlange.
 
 ### Android-Auto-Bildschirme
 
 ```mermaid
 flowchart LR
-    H["HomeScreen<br/>Raster: 4 Kanäle (Name, Farbkreis,<br/>Preset, Helligkeit), Alle"] -- "Kanal / Alle" --> C["ChannelScreen<br/>Titel: Name · ☀ %<br/>Kopfzeile: − / +<br/>Raster: 6 Favoriten<br/>runde Tasten: Farben, an/aus"]
+    H["HomeScreen<br/>Liste: 4 Zonen (Farbkreis,<br/>Preset, Helligkeit), Alle"] -- "Kanal / Alle" --> C["ChannelScreen<br/>Titel: Name · ☀ %<br/>Kopfzeile: − / +<br/>Raster: 6 Favoriten<br/>runde Tasten: Farben, an/aus"]
     C -- Farben --> K["ColorScreen<br/>6 Farben"]
-    K -- "Tipp: Farbe setzen" --> C
+    K -- "Tipp: Farbe setzen, bleibt offen" --> K
 ```
 
-- Nur aus Vorlagen der Car App Library gebaut (`GridTemplate`). Anordnung und Kachelgröße bestimmt das Autoradio.
+- Nur aus Vorlagen der Car App Library gebaut (`ListTemplate` für die Startseite, `GridTemplate` für Kanäle und Farben). Anordnung und Kachelgröße bestimmt das Autoradio.
 - Zwei Ebenen für die häufigen Aktionen, drei für Farben; Android Auto erlaubt bis zu fünf.
 - Die Helligkeit ändert sich pro Tipp um 5 %, weil ein Schieberegler während der Fahrt nicht erlaubt ist.
 - Favoriten, die sechs Farben und die Kanalnamen werden in der Handy-App gewählt. Die Farben liegen als Presets 126–131 auf dem ESP32 und werden bei jeder Verbindung abgeglichen.
@@ -344,8 +345,8 @@ flowchart LR
 
 | Was | Wo |
 | --- | --- |
-| Pins, LED-Anzahl, Laufrichtung, Strombegrenzung, Zeiten, Kopplungsfenster | `ambiente-esp32/include/config.h` |
+| Pins, Standardwerte für LED-Anzahl und Laufrichtung, Strombegrenzung, Zeiten (auch Überblendung `FADE_MS`), Kopplungsfenster | `ambiente-esp32/include/config.h` |
 | Bluetooth-PIN, Hotspot-/OTA-Passwort | `ambiente-esp32/include/secrets.h` (nicht in Git, Vorlage `secrets.example.h`) |
 | Nachlaufzeit, Entprellung | `ambiente-arduino/zuendung/zuendung.ino` |
-| LED-Anzahl im Betrieb | App → Einstellungen (gespeichert auf dem ESP32) |
+| LED-Anzahl und Richtung je Kanal im Betrieb | App → Einstellungen (gespeichert auf dem ESP32) |
 | Kanalnamen, Favoriten, Android-Auto-Farben | App (gespeichert auf dem Handy; Farben zusätzlich auf dem ESP32) |

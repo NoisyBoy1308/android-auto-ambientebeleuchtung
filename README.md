@@ -12,6 +12,7 @@ Built for and tested in one car (Ford Explorer EV, 2026), but nothing in it is s
 
 - 4 independent LED channels: preset, brightness, on/off and direction per channel, or all channels at once
 - Effects run on the ESP32: solid colour, gradient (static or moving), breathing, comet, rainbow
+- Changing a preset, colour or on/off cross-fades smoothly over 1 s
 - Own presets created in the app (up to 26), plus 6 colours and 6 favourites for Android Auto
 - Start and end animation when the ignition is switched on and off
 - Works without a phone: the last state is stored on the ESP32
@@ -41,7 +42,7 @@ Architecture with diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 | `ambiente-arduino/` | Arduino Nano sketch: ignition handling, power switching |
 | `ambiente-app/` | Android app (Kotlin, Jetpack Compose, Car App Library) |
 | `docs/` | Architecture documentation (English and German) |
-| `ambiente-hardware/` | Schematic and stripboard layout of the test board (PDF, German), with the Python scripts that generate them |
+| `ambiente-hardware/` | Schematic and stripboard layout of the test board (PDF, German), with the Python scripts that generate them; `rev2/`: manufactured PCB (KiCad, Gerber, BOM/CPL for JLCPCB assembly) |
 
 ## Hardware
 
@@ -67,6 +68,8 @@ Default wiring (change in `ambiente-esp32/include/config.h`):
 | Ignition output to optocoupler | Nano D7 |
 
 Full schematic, parts list and stripboard plan: [`ambiente-hardware/Testplatine_Schaltplan.pdf`](ambiente-hardware/Testplatine_Schaltplan.pdf) and [`ambiente-hardware/Testplatine_Lochraster.pdf`](ambiente-hardware/Testplatine_Lochraster.pdf).
+
+**Board Rev2** (manufactured PCB, 69 × 80 mm, ordered, not yet tested): switches +5 V instead of ground, on-board LM2596 buck converter, reverse-polarity and surge protection, 1000 µF buffer, 74AHCT125 level shifter for the data lines, sockets for Nano and ESP32, JST-SM pigtails. Firmware and Nano sketch are unchanged. See [`ambiente-hardware/rev2/README.md`](ambiente-hardware/rev2/README.md).
 
 The power budget is limited in firmware (`MAX_MILLIAMPS`, default 850 mA). Choose a 12 V source that switches off after the car is locked, so the Nano does not run permanently.
 
@@ -136,7 +139,7 @@ Confirm the installation on the phone. Check with `adb shell dumpsys package de.
 
 - Channel names: app → settings (gear icon)
 - LED count per channel: app → settings, or `LED_COUNT` in `config.h`
-- Reversed strip direction: `LED_REVERSE` in `config.h`
+- Reversed strip direction: in the app under Settings → Direction per channel (default: `LED_REVERSE` in `config.h`)
 
 ## Disclaimer
 

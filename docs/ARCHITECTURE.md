@@ -154,10 +154,11 @@ While a firmware upload is running, the LEDs stay dark.
 flowchart LR
     P["channel<br/>preset + on/off"] --> R["renderPreset<br/>effect, colours, speed"]
     R --> B["brightness<br/>always per channel"]
-    B --> T{"Start or End?"}
+    B --> F["cross-fade 1 s<br/>when preset or on/off changes"]
+    F --> T{"Start or End?"}
     T -- yes --> TR["applyTransition<br/>fade / wipe / center / edges"]
     T -- no --> REV
-    TR --> REV["reverse direction<br/>(LED_REVERSE)"]
+    TR --> REV["reverse direction<br/>(per channel, rev)"]
     REV --> S["FastLED.show<br/>current limit"]
 ```
 
@@ -324,18 +325,18 @@ sequenceDiagram
     R-->>U: "2 offline change(s) transferred"
 ```
 
-The queue keeps only the latest command per key (`p<id>`, `start`, `end`, `leds<k>`). If the connection drops before confirmation, the queue stays and is sent again next time. Deleting a preset that was created offline only removes it from the queue.
+The queue keeps only the latest command per key (`p<id>`, `start`, `end`, `leds<k>`, `rev<k>`). If the connection drops before confirmation, the queue stays and is sent again next time. Deleting a preset that was created offline only removes it from the queue.
 
 ### Android Auto screens
 
 ```mermaid
 flowchart LR
-    H["HomeScreen<br/>grid: 4 channels (name, colour circle,<br/>preset, brightness), All"] -- "channel / All" --> C["ChannelScreen<br/>title: name · ☀ %<br/>header: − / +<br/>grid: 6 favourites<br/>FAB: colours, on/off"]
+    H["HomeScreen<br/>list: 4 zones (colour circle,<br/>preset, brightness), All"] -- "channel / All" --> C["ChannelScreen<br/>title: name · ☀ %<br/>header: − / +<br/>grid: 6 favourites<br/>FAB: colours, on/off"]
     C -- colours --> K["ColorScreen<br/>6 colours"]
-    K -- "tap: set colour" --> C
+    K -- "tap: set colour, stays open" --> K
 ```
 
-- Built only from Car App Library templates (`GridTemplate`). Layout and tile size are decided by the car's head unit.
+- Built only from Car App Library templates (`ListTemplate` for the home screen, `GridTemplate` for channels and colours). Layout and tile size are decided by the car's head unit.
 - Two levels for the common actions, three for colours; Android Auto allows up to five.
 - Brightness changes in steps of 5 % per tap, as a slider is not allowed while driving.
 - Favourites, the six colours and the channel names are chosen in the phone app. The colours are stored on the ESP32 as presets 126–131 and synchronised on every connection.
@@ -344,8 +345,8 @@ flowchart LR
 
 | What | Where |
 | --- | --- |
-| Pins, LED counts, direction, current limit, timings, pairing window | `ambiente-esp32/include/config.h` |
+| Pins, default LED counts and direction, current limit, timings (incl. cross-fade `FADE_MS`), pairing window | `ambiente-esp32/include/config.h` |
 | BLE PIN, hotspot/OTA password | `ambiente-esp32/include/secrets.h` (not in Git, template `secrets.example.h`) |
 | Run-on time, debounce | `ambiente-arduino/zuendung/zuendung.ino` |
-| LED count at runtime | app → settings (stored on the ESP32) |
+| LED count and direction per channel at runtime | app → settings (stored on the ESP32) |
 | Channel names, favourites, Android Auto colours | app (stored on the phone; colours also on the ESP32) |

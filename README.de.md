@@ -12,6 +12,7 @@ Gebaut und getestet in einem Auto (Ford Explorer EV, 2026). Fahrzeugspezifisch s
 
 - 4 Kanäle: Preset, Helligkeit, an/aus und Richtung je Kanal oder alle Kanäle gemeinsam („Alle“)
 - Effekte laufen auf dem ESP32: Einfarbig, Farbverlauf (stehend oder wandernd), Atmen, Komet, Regenbogen
+- Wechsel von Preset, Farbe oder an/aus blendet 1 s weich über
 - Eigene Presets in der App (bis zu 26), dazu 6 Farben und 6 Favoriten für Android Auto
 - Start- und End-Animation bei Zündung an und aus
 - Läuft ohne Handy: Der letzte Zustand wird im ESP32 gespeichert
@@ -41,7 +42,7 @@ Architektur mit Diagrammen: [docs/ARCHITECTURE.de.md](docs/ARCHITECTURE.de.md)
 | `ambiente-arduino/` | Sketch für den Arduino Nano: Zündung, Stromschaltung |
 | `ambiente-app/` | Android-App (Kotlin, Jetpack Compose, Car App Library) |
 | `docs/` | Architektur-Dokumentation (Deutsch und Englisch) |
-| `ambiente-hardware/` | Schaltplan und Lochrasterplan der Testplatine (PDF), mit den Python-Skripten, die sie erzeugen |
+| `ambiente-hardware/` | Schaltplan und Lochrasterplan der Testplatine (PDF), mit den Python-Skripten, die sie erzeugen; `rev2/`: gefertigte Platine (KiCad, Gerber, BOM/CPL für die Bestückung bei JLCPCB) |
 
 ## Hardware
 
@@ -67,6 +68,8 @@ Standard-Pinbelegung (änderbar in `ambiente-esp32/include/config.h`):
 | Zündungsausgang zum Optokoppler | Nano D7 |
 
 Schaltplan, Bauteilliste und Lochrasterplan: [`ambiente-hardware/Testplatine_Schaltplan.pdf`](ambiente-hardware/Testplatine_Schaltplan.pdf) und [`ambiente-hardware/Testplatine_Lochraster.pdf`](ambiente-hardware/Testplatine_Lochraster.pdf).
+
+**Platine Rev2** (gefertigt, 69 × 80 mm, bestellt, noch nicht getestet): schaltet +5 V statt Masse, LM2596-Schaltregler auf der Platine, Verpol- und Überspannungsschutz, 1000 µF Puffer, Pegelwandler 74AHCT125 für die Datenleitungen, Sockel für Nano und ESP32, JST-SM-Kabel. Firmware und Nano-Sketch bleiben gleich. Siehe [`ambiente-hardware/rev2/README.md`](ambiente-hardware/rev2/README.md).
 
 Der Strom ist in der Firmware begrenzt (`MAX_MILLIAMPS`, Standard 850 mA). Als 12-V-Quelle eignet sich eine, die nach dem Abschließen des Autos abschaltet, damit der Nano nicht dauerhaft läuft.
 
@@ -136,7 +139,7 @@ Auf dem Handy die Installation bestätigen. Prüfen mit `adb shell dumpsys packa
 
 - Kanalnamen: App → Einstellungen (Zahnrad)
 - LED-Anzahl je Kanal: App → Einstellungen oder `LED_COUNT` in `config.h`
-- Umgekehrte Laufrichtung eines Streifens: `LED_REVERSE` in `config.h`
+- Umgekehrte Laufrichtung eines Streifens: in der App unter Einstellungen → Richtung je Kanal (Standard: `LED_REVERSE` in `config.h`)
 
 ## Haftungsausschluss
 
