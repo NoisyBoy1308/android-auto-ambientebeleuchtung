@@ -113,11 +113,15 @@ private fun BottomNav(tab: Int, onTab: (Int) -> Unit) {
 
 @Composable
 private fun ConnectionChip(conn: BleClient.Conn, onConnect: () -> Unit, vm: AmbienteViewModel) {
-    val (text, color) = when (conn) {
+    val rejected by vm.ble.pairRejected.collectAsStateWithLifecycle()
+    val (text, color) = when {
+        conn == BleClient.Conn.IDLE && rejected -> "Kopplung abgelehnt" to Amb.Amber
+        else -> when (conn) {
         BleClient.Conn.READY -> "Verbunden" to Amb.Online
         BleClient.Conn.IDLE -> "Getrennt" to Amb.Muted
         BleClient.Conn.PAIRING -> "Koppeln…" to Amb.Amber
         else -> "Verbinde…" to Amb.Amber
+        }
     }
     // 30 dp sichtbar, 48 dp Touch-Fläche
     Box(
@@ -156,8 +160,17 @@ private fun NotConnected(conn: BleClient.Conn, onConnect: () -> Unit, vm: Ambien
 
 @Composable
 private fun ConnectContent(conn: BleClient.Conn, onConnect: () -> Unit, vm: AmbienteViewModel, offlineHint: Boolean = false) {
+    val rejected by vm.ble.pairRejected.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (conn) {
+        when {
+            conn == BleClient.Conn.IDLE && rejected -> {
+                Text("Kopplung abgelehnt", style = MaterialTheme.typography.titleMedium)
+                Text("Neue Handys lassen sich nur in der ersten Minute nach Zündung an koppeln. Zündung aus und wieder an, dann „Erneut koppeln“ tippen und die PIN eingeben.",
+                    style = MaterialTheme.typography.bodyMedium, color = Amb.TextMuted, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Button(onClick = onConnect, modifier = Modifier.heightIn(min = 48.dp)) { Text("Erneut koppeln", style = MaterialTheme.typography.labelLarge) }
+            }
+            else -> when (conn) {
             BleClient.Conn.IDLE -> {
                 Text("Nicht verbunden", style = MaterialTheme.typography.titleMedium)
                 Text("Zündung an? Der ESP32 ist nur bei eingeschalteter Zündung erreichbar.",
@@ -175,6 +188,7 @@ private fun ConnectContent(conn: BleClient.Conn, onConnect: () -> Unit, vm: Ambi
             else -> {
                 CircularProgressIndicator(color = Amb.Amber)
                 Text(if (conn == BleClient.Conn.SCANNING) "Suche Ambiente…" else "Verbinde…", style = MaterialTheme.typography.bodyMedium)
+            }
             }
         }
         TextButton(onClick = { vm.searchNew() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Neu suchen") }

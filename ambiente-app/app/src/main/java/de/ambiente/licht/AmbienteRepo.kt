@@ -228,6 +228,20 @@ class AmbienteRepo private constructor(private val ctx: Context) {
     }
 
     fun setSync(on: Boolean) { ble.send("sync ${if (on) 1 else 0}"); optimistic { it.copy(sync = on) } }
+
+    /** Sync ausschalten, ohne dass sich das Licht ändert: alle Kanäle übernehmen vorher Preset und An/Aus von Kanal 1. */
+    fun breakSync() {
+        val s = _state.value ?: return
+        if (!s.sync) return
+        val c1 = s.channels[0]
+        for (n in 2..s.channels.size) {
+            val c = s.channels[n - 1]
+            if (c.preset != c1.preset || (c1.on && !c.on)) ble.send("preset $n ${c1.preset}")   // setzt auch „an“
+            if (!c1.on) ble.send("power $n 0")
+        }
+        optimistic { st -> st.copy(channels = st.channels.map { it.copy(preset = c1.preset, on = c1.on) }) }
+        setSync(false)
+    }
     fun setStart(type: Int, ms: Int) {
         config("start", "start $type $ms")
         optimistic { it.copy(startAnim = type, startMs = ms) }

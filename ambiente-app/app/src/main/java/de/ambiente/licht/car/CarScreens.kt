@@ -57,7 +57,7 @@ abstract class LiveScreen(ctx: CarContext) : Screen(ctx) {
     init {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(repo.ble.conn, repo.state, repo.presets, repo.favorites, repo.carColors) { a, b, c, d, e -> listOf(a, b, c, d, e) }
+                combine(listOf(repo.ble.conn, repo.ble.pairRejected, repo.state, repo.presets, repo.favorites, repo.carColors)) { it.toList() }
                     .distinctUntilChanged().drop(1).collect { invalidate() }
             }
         }
@@ -83,6 +83,8 @@ abstract class LiveScreen(ctx: CarContext) : Screen(ctx) {
         if (conn == BleClient.Conn.READY && s != null) return null
         val text = when {
             !repo.hasPermissions() -> "Bitte die Ambiente-App einmal auf dem Handy öffnen und Bluetooth erlauben."
+            conn == BleClient.Conn.IDLE && repo.ble.pairRejected.value ->
+                "Kopplung abgelehnt. Zündung aus und wieder an, dann in der Ambiente-App auf dem Handy koppeln."
             conn == BleClient.Conn.IDLE -> "Nicht verbunden."
             conn == BleClient.Conn.PAIRING -> "Koppeln – bitte auf dem Handy bestätigen."
             else -> "Verbinde mit Ambiente …"
@@ -135,7 +137,8 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
                 .addText(if (e.on) "${presetName(e.preset)} · ${pct(c.bri)} %" else "Aus")
                 .setImage(carIcon(s, n), Row.IMAGE_TYPE_LARGE)
                 .setBrowsable(true)
-                .setOnClickListener { screenManager.push(ChannelScreen(carContext, if (s.sync) 0 else n)) }
+                // Einzelne Zone gewählt: Sync aus, damit sie sich einzeln einstellen lässt
+                .setOnClickListener { repo.breakSync(); screenManager.push(ChannelScreen(carContext, n)) }
                 .build())
         }
         list.addItem(Row.Builder()
@@ -147,7 +150,7 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
             .build())
 
         val b = ListTemplate.Builder().setSingleList(list.build())
-        // Sync nur in der Handy-App; ist er an, öffnet jede Zone die Steuerung für alle
+        // Sync nur in der Handy-App; das Antippen einer Zone schaltet ihn aus
         val title = if (s.sync) "Ambiente · Sync an" else "Ambiente"
         if (api >= 7) b.setHeader(Header.Builder().setTitle(title).setStartHeaderAction(Action.APP_ICON).build())
         else { b.setTitle(title); b.setHeaderAction(Action.APP_ICON) }
@@ -229,7 +232,7 @@ class ColorScreen(ctx: CarContext, private val ch: Int) : LiveScreen(ctx) {
                     repo.applyCarColor(ch, i)
                     if (repo.state.value?.let { s -> (if (ch == 0) s.channels else listOf(s.channels[ch - 1])).none { it.on } } == true)
                         repo.setPower(ch, true)
-                    screenManager.pop()
+                    // auf der Farben-Seite bleiben, zurück nur über die Zurück-Taste
                 }
                 .build())
         }

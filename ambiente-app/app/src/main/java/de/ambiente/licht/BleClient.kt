@@ -60,6 +60,10 @@ class BleClient(private val ctx: Context) {
     /** Nutzdaten pro Schreibvorgang (MTU − 3) */
     val maxWrite: Int get() = mtu - 3
     private var wanted = false          // Nutzer möchte verbunden sein
+    private var pairFails = 0
+    private val _pairRejected = MutableStateFlow(false)
+    /** ESP32 hat die Kopplung mehrmals abgelehnt (Kopplungsfenster zu): nicht mehr selbst neu versuchen */
+    val pairRejected = _pairRejected.asStateFlow()
     private var scanning = false
     private val rxBuf = StringBuilder()
 
@@ -74,7 +78,12 @@ class BleClient(private val ctx: Context) {
     private val bondReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val state = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)
-            Log.d(TAG, "Bond-Status $state")
+            val prev = i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1)
+            Log.d(TAG, "Bond-Status $prev -> $state")
+            if (state == BluetoothDevice.BOND_NONE && prev == BluetoothDevice.BOND_BONDING && wanted) {
+                pairFails++
+                if (pairFails >= 3) { Log.w(TAG, "Kopplung abgelehnt, keine weiteren Versuche"); _pairRejected.value = true }
+            }
             if (state == BluetoothDevice.BOND_BONDED && _conn.value == Conn.PAIRING) {
                 main.postDelayed({ enableNotifications() }, 300)
             }
@@ -87,10 +96,16 @@ class BleClient(private val ctx: Context) {
         else ctx.registerReceiver(bondReceiver, f)
     }
 
-    /** Verbinden: gespeichertes Gerät direkt, sonst suchen. */
+    /** Verbinden (vom Nutzer ausgelöst): gespeichertes Gerät direkt, sonst suchen. Setzt eine abgelehnte Kopplung zurück. */
     fun connect() {
+        pairFails = 0
+        _pairRejected.value = false
+        connectAuto()
+    }
+
+    private fun connectAuto() {
         wanted = true
-        if (_conn.value != Conn.IDLE) return
+        if (_conn.value != Conn.IDLE || _pairRejected.value) return
         val addr = savedAddress
         if (addr != null) connectTo(adapter?.getRemoteDevice(addr) ?: return) else startScan()
     }
@@ -98,6 +113,8 @@ class BleClient(private val ctx: Context) {
     /** Neu suchen (z. B. anderes Gerät), gespeichertes vergessen. */
     fun searchNew() {
         disconnect()
+        pairFails = 0
+        _pairRejected.value = false
         prefs.edit().remove(KEY_ADDR).apply()
         wanted = true
         startScan()
@@ -173,8 +190,8 @@ class BleClient(private val ctx: Context) {
     }
 
     private fun retryLater() {
-        if (!wanted) return
-        main.postDelayed({ if (wanted && _conn.value == Conn.IDLE) connect() }, 3000)
+        if (!wanted || _pairRejected.value) return
+        main.postDelayed({ if (wanted && _conn.value == Conn.IDLE) connectAuto() }, 3000)
     }
 
     private fun enableNotifications() {
@@ -259,6 +276,8 @@ class BleClient(private val ctx: Context) {
                 Log.d(TAG, "CCCD status=$status")
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     _conn.value = Conn.READY
+                    pairFails = 0
+                    _pairRejected.value = false
                     send("plist")
                     send("state")
                 } else {
