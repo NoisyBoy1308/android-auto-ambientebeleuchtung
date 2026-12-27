@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Farben für Android Auto: Akzent Bernstein wie in der Handy-App -->
+    <style name="CarAppTheme">
+        <item name="carColorPrimary">#FFB86B</item>
+        <item name="carColorPrimaryDark">#FFB86B</item>
+        <item name="carColorSecondary">#FFD4A3</item>
+        <item name="carColorSecondaryDark">#FFD4A3</item>
+    </style>
+</resources>
