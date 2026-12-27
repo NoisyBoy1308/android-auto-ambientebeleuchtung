@@ -31,6 +31,8 @@ Ignition ──► Arduino Nano ───────────────┘
 - The **ESP32** renders all effects itself. The phone only sends short text commands and preset definitions.
 - The **app** is one Android app containing both the phone UI and the Android Auto part (category IoT).
 
+Architecture with diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
 ## Repository layout
 
 | Folder | Contents |
@@ -38,6 +40,7 @@ Ignition ──► Arduino Nano ───────────────┘
 | `ambiente-esp32/` | ESP32 firmware (PlatformIO, Arduino framework, FastLED, NimBLE). Details and BLE protocol in its README |
 | `ambiente-arduino/` | Arduino Nano sketch: ignition handling, power switching |
 | `ambiente-app/` | Android app (Kotlin, Jetpack Compose, Car App Library) |
+| `docs/` | Architecture documentation (English and German) |
 | `ambiente-hardware/` | Schematic and stripboard layout of the test board (PDF, German), with the Python scripts that generate them |
 
 ## Hardware

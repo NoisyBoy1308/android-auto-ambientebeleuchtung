@@ -31,6 +31,8 @@ Zündung ──► Arduino Nano ────────────────
 - Der **ESP32** berechnet alle Effekte selbst. Das Handy schickt nur kurze Textbefehle und Preset-Beschreibungen.
 - Die **App** enthält die Handy-Oberfläche und den Android-Auto-Teil (Kategorie IoT) in einem.
 
+Architektur mit Diagrammen: [docs/ARCHITECTURE.de.md](docs/ARCHITECTURE.de.md)
+
 ## Aufbau des Repositorys
 
 | Ordner | Inhalt |
@@ -38,6 +40,7 @@ Zündung ──► Arduino Nano ────────────────
 | `ambiente-esp32/` | ESP32-Firmware (PlatformIO, Arduino-Framework, FastLED, NimBLE). Details und Bluetooth-Protokoll in der dortigen README |
 | `ambiente-arduino/` | Sketch für den Arduino Nano: Zündung, Stromschaltung |
 | `ambiente-app/` | Android-App (Kotlin, Jetpack Compose, Car App Library) |
+| `docs/` | Architektur-Dokumentation (Deutsch und Englisch) |
 | `ambiente-hardware/` | Schaltplan und Lochrasterplan der Testplatine (PDF), mit den Python-Skripten, die sie erzeugen |
 
 ## Hardware
