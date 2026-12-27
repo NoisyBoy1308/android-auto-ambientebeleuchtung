@@ -198,21 +198,15 @@ private fun LiveScreen(s: LightState, presets: List<Preset>, online: Boolean, co
                 AmbCard { ConnectContent(conn, onConnect, vm) }
                 return@Column
             }
-            AmbCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CardTitle("Alle Kanäle gleich (Sync)", "Preset und An/Aus für alle, Helligkeit bleibt je Kanal", Modifier.weight(1f))
-                    AmbSwitch(s.sync, { vm.setSync(it) })
-                }
-            }
             if (s.sync) {
                 // Ein Regler für alle Zonen: setzt alle auf denselben Wert, angezeigt wird die hellste
                 val c = s.channels.firstOrNull() ?: return@Column
-                ZoneCard("Alle Kanäle", c, presets, colorPresets, bri = s.channels.maxOf { it.bri },
+                ZoneCard("Alle Kanäle", c, presets, colorPresets, bri = s.channels.maxOf { it.bri }, sync = true, onSync = { vm.setSync(it) },
                     onPower = { vm.setPower(0, it) }, onPreset = { vm.setPreset(0, it) }, onColor = { vm.applyCarColor(0, it) },
                     onBri = { vm.setBrightness(0, it) })
             } else {
                 val c = s.channels.getOrNull(zone - 1) ?: return@Column
-                ZoneCard(names.getOrElse(zone - 1) { "Kanal $zone" }, c, presets, colorPresets, bri = c.bri,
+                ZoneCard(names.getOrElse(zone - 1) { "Kanal $zone" }, c, presets, colorPresets, bri = c.bri, sync = false, onSync = { vm.setSync(it) },
                     onPower = { vm.setPower(zone, it) }, onPreset = { vm.setPreset(zone, it) }, onColor = { vm.applyCarColor(zone, it) },
                     onBri = { vm.setBrightness(zone, it) })
             }
@@ -230,19 +224,22 @@ fun carColorPreset(i: Int, c: Int) =
 /** Karte der gewählten Zone: Schalter, Presets, Schnellfarben, Helligkeit. Ausgeschaltet nur der Schalter. */
 @Composable
 private fun ZoneCard(
-    title: String, c: Channel, presets: List<Preset>, colors: List<Preset>, bri: Int,
+    title: String, c: Channel, presets: List<Preset>, colors: List<Preset>, bri: Int, sync: Boolean, onSync: (Boolean) -> Unit,
     onPower: (Boolean) -> Unit, onPreset: (Int) -> Unit, onColor: (Int) -> Unit, onBri: (Int) -> Unit,
 ) {
     val p = (presets + colors).firstOrNull { it.id == c.preset }
     AmbCard(border = if (c.on) Amb.AmberBorder else null) {
-        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GlowDot(if (c.on) presetMainColor(p) else null)
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize * 1.06f))
+                Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.titleMedium.fontSize * 1.06f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (c.on) "${p?.name ?: "?"} · ${bri * 100 / 255} %" else "Aus",
-                    style = MaterialTheme.typography.bodySmall, color = Amb.TextMuted)
+                    style = MaterialTheme.typography.bodySmall, color = Amb.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            AmbSwitch(c.on, onPower)
+            // Sync (Preset und An/Aus für alle, Helligkeit je Kanal) und An/Aus nebeneinander
+            LabeledSwitch("Sync alle", sync, onSync)
+            LabeledSwitch("An/Aus", c.on, onPower)
         }
         if (c.on) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,6 +263,14 @@ private fun ZoneCard(
             }
             BrightnessRow(bri, onBri)
         }
+    }
+}
+
+@Composable
+private fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Amb.TextMuted, maxLines = 1, softWrap = false)
+        AmbSwitch(checked, onChange)
     }
 }
 
