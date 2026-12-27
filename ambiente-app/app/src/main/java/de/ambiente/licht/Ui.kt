@@ -186,9 +186,13 @@ private fun ConnectContent(conn: BleClient.Conn, onConnect: () -> Unit, vm: Ambi
 @Composable
 private fun LiveScreen(s: LightState, presets: List<Preset>, online: Boolean, conn: BleClient.Conn, onConnect: () -> Unit, vm: AmbienteViewModel) {
     val names by vm.channelNames.collectAsStateWithLifecycle()
+    val carColors by vm.carColors.collectAsStateWithLifecycle()
     var zone by rememberSaveable { mutableIntStateOf(Zones.DASHBOARD) }
+    // Die Farben aus dem Tab „Auto“ sind Presets 126–131; zum Nachschlagen von Name und Farbe mitführen
+    val colorPresets = carColors.mapIndexed { i, c -> carColorPreset(i, c) }
+    val lookup = presets + colorPresets
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-        CarZones(s, presets, names, selected = zone, dim = !online, onSelect = { zone = it })
+        CarZones(s, lookup, names, selected = zone, dim = !online, onSelect = { zone = it })
         Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!online) {
                 AmbCard { ConnectContent(conn, onConnect, vm) }
@@ -203,12 +207,14 @@ private fun LiveScreen(s: LightState, presets: List<Preset>, online: Boolean, co
             if (s.sync) {
                 // Ein Regler für alle Zonen: setzt alle auf denselben Wert, angezeigt wird die hellste
                 val c = s.channels.firstOrNull() ?: return@Column
-                ZoneCard("Alle Kanäle", c, presets, bri = s.channels.maxOf { it.bri },
-                    onPower = { vm.setPower(0, it) }, onPreset = { vm.setPreset(0, it) }, onBri = { vm.setBrightness(0, it) })
+                ZoneCard("Alle Kanäle", c, presets, colorPresets, bri = s.channels.maxOf { it.bri },
+                    onPower = { vm.setPower(0, it) }, onPreset = { vm.setPreset(0, it) }, onColor = { vm.applyCarColor(0, it) },
+                    onBri = { vm.setBrightness(0, it) })
             } else {
                 val c = s.channels.getOrNull(zone - 1) ?: return@Column
-                ZoneCard(names.getOrElse(zone - 1) { "Kanal $zone" }, c, presets, bri = c.bri,
-                    onPower = { vm.setPower(zone, it) }, onPreset = { vm.setPreset(zone, it) }, onBri = { vm.setBrightness(zone, it) })
+                ZoneCard(names.getOrElse(zone - 1) { "Kanal $zone" }, c, presets, colorPresets, bri = c.bri,
+                    onPower = { vm.setPower(zone, it) }, onPreset = { vm.setPreset(zone, it) }, onColor = { vm.applyCarColor(zone, it) },
+                    onBri = { vm.setBrightness(zone, it) })
             }
             Text(
                 when (s.mode) { 0 -> "ESP32: Ruhe (Zündung aus)"; 1 -> "ESP32: Start-Animation"; 2 -> "ESP32: Betrieb"; else -> "ESP32: End-Animation" },
@@ -218,13 +224,16 @@ private fun LiveScreen(s: LightState, presets: List<Preset>, online: Boolean, co
     }
 }
 
-/** Karte der gewählten Zone: Schalter, Presets, Helligkeit. Ausgeschaltet nur der Schalter. */
+fun carColorPreset(i: Int, c: Int) =
+    Preset(AmbienteRepo.CAR_COLOR_FIRST + i, "Farbe ${i + 1}", Effects.SOLID, 0, false, 128, true, listOf(c))
+
+/** Karte der gewählten Zone: Schalter, Presets, Schnellfarben, Helligkeit. Ausgeschaltet nur der Schalter. */
 @Composable
 private fun ZoneCard(
-    title: String, c: Channel, presets: List<Preset>, bri: Int,
-    onPower: (Boolean) -> Unit, onPreset: (Int) -> Unit, onBri: (Int) -> Unit,
+    title: String, c: Channel, presets: List<Preset>, colors: List<Preset>, bri: Int,
+    onPower: (Boolean) -> Unit, onPreset: (Int) -> Unit, onColor: (Int) -> Unit, onBri: (Int) -> Unit,
 ) {
-    val p = presets.firstOrNull { it.id == c.preset }
+    val p = (presets + colors).firstOrNull { it.id == c.preset }
     AmbCard(border = if (c.on) Amb.AmberBorder else null) {
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GlowDot(if (c.on) presetMainColor(p) else null)
@@ -240,6 +249,19 @@ private fun ZoneCard(
                 items(presets, key = { it.id }) { pr ->
                     AmbChip(pr.name, pr.id == c.preset, { onPreset(pr.id) },
                         leading = { Swatch(pr, Modifier.size(16.dp), CircleShape) })
+                }
+            }
+            // Schnellauswahl: die 6 Farben aus dem Tab „Auto“
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                colors.forEachIndexed { i, cp ->
+                    val col = rgb(cp.colors.first())
+                    val sel = cp.id == c.preset
+                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = cp.name) { onColor(i) },
+                        contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(if (sel) 40.dp else 36.dp).glow(col, 8.dp, 20.dp, if (sel) 0.6f else 0.35f)
+                            .clip(CircleShape).background(col)
+                            .border(if (sel) 3.dp else 1.dp, if (sel) Amb.Amber else Amb.Line, CircleShape))
+                    }
                 }
             }
             BrightnessRow(bri, onBri)

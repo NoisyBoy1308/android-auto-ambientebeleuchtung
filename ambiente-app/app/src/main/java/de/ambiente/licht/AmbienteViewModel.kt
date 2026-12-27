@@ -12,6 +12,7 @@ class AmbienteViewModel(app: Application) : AndroidViewModel(app) {
     val messages get() = repo.messages
     val favorites get() = repo.favorites
     val carColors get() = repo.carColors
+    fun applyCarColor(ch: Int, index: Int) = repo.applyCarColor(ch, index)
     val channelNames get() = repo.channelNames
     val pendingCount get() = repo.pendingCount
     fun setChannelName(ch: Int, name: String) = repo.setChannelName(ch, name)
