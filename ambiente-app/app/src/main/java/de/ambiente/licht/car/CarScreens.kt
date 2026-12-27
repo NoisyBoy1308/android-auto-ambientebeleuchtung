@@ -146,19 +146,9 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
             .setOnClickListener { screenManager.push(ChannelScreen(carContext, 0)) }
             .build())
 
-        // Tasten in Listen dürfen nur ein Symbol haben; der Zustand steht deshalb zusätzlich im Titel
-        val syncAction = Action.Builder()
-            .setIcon(icon(R.drawable.ic_car_sync, if (s.sync) ON_AMBER else null))
-            .setBackgroundColor(if (s.sync) AMBER else GREY)
-            .setOnClickListener { repo.setSync(!s.sync) }.build()
-        // Ältere Autoradios kennen keine Tasten in der Liste: dann Sync als eigene Zeile
-        if (api < 8) list.addItem(Row.Builder().setTitle("Sync").addText(if (s.sync) "an" else "aus")
-            .setImage(icon(R.drawable.ic_car_sync, if (s.sync) AMBER else GREY))
-            .setOnClickListener { repo.setSync(!s.sync) }.build())
-
         val b = ListTemplate.Builder().setSingleList(list.build())
-        if (api >= 8) b.addAction(syncAction)
-        val title = if (api >= 8) "Ambiente · Sync ${if (s.sync) "an" else "aus"}" else "Ambiente"
+        // Sync nur in der Handy-App; ist er an, öffnet jede Zone die Steuerung für alle
+        val title = if (s.sync) "Ambiente · Sync an" else "Ambiente"
         if (api >= 7) b.setHeader(Header.Builder().setTitle(title).setStartHeaderAction(Action.APP_ICON).build())
         else { b.setTitle(title); b.setHeaderAction(Action.APP_ICON) }
         return b.build()
