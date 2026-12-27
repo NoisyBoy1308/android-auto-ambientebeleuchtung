@@ -182,7 +182,7 @@ fun AmbSlider(
     val c = ambSliderColors()
     val interaction = remember { MutableInteractionSource() }
     // Nur die Variante mit SliderState erlaubt eigene Spur und Griff; der Wert kommt weiter vom Aufrufer
-    val state = remember(steps, range) { SliderState(value = value, steps = steps, valueRange = range) }
+    val state = remember(steps, range) { SliderState(value, steps, range) }
     SideEffect { state.value = value }
     Slider(
         state = state, onValueChange = { state.value = it; onValueChange(it) },
