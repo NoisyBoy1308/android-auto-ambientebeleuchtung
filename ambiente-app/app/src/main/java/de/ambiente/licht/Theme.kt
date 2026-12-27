@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,11 +181,14 @@ fun AmbSlider(
 ) {
     val c = ambSliderColors()
     val interaction = remember { MutableInteractionSource() }
+    // Nur die Variante mit SliderState erlaubt eigene Spur und Griff; der Wert kommt weiter vom Aufrufer
+    val state = remember(steps, range) { SliderState(value = value, steps = steps, valueRange = range) }
+    SideEffect { state.value = value }
     Slider(
-        value = value, onValueChange = onValueChange, valueRange = range, steps = steps,
+        state = state, onValueChange = { state.value = it; onValueChange(it) },
         onValueChangeFinished = onValueChangeFinished, colors = c, modifier = modifier, interactionSource = interaction,
         thumb = { SliderDefaults.Thumb(interactionSource = interaction, colors = c) },
-        track = { st: SliderState -> SliderDefaults.Track(sliderState = st, colors = c, drawStopIndicator = null) },
+        track = { st -> SliderDefaults.Track(sliderState = st, colors = c, drawStopIndicator = null) },
     )
 }
 
