@@ -33,6 +33,7 @@ class BleClient(private val ctx: Context) {
         val SVC: UUID = UUID.fromString("8a1c0001-5b6e-4f43-9d2a-6d1f0a7e0001")
         val RX: UUID = UUID.fromString("8a1c0002-5b6e-4f43-9d2a-6d1f0a7e0001")
         val TX: UUID = UUID.fromString("8a1c0003-5b6e-4f43-9d2a-6d1f0a7e0001")
+        val FW: UUID = UUID.fromString("8a1c0004-5b6e-4f43-9d2a-6d1f0a7e0001")   // Firmware-Daten
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val PREFS = "ble"
         private const val KEY_ADDR = "addr"
@@ -51,12 +52,20 @@ class BleClient(private val ctx: Context) {
     private var gatt: BluetoothGatt? = null
     private var rx: BluetoothGattCharacteristic? = null
     private var tx: BluetoothGattCharacteristic? = null
+    private var fw: BluetoothGattCharacteristic? = null
+    private var mtu = 23
+    private val _fwSupported = MutableStateFlow(false)
+    /** ESP32-Firmware kann Updates per Bluetooth empfangen */
+    val fwSupported = _fwSupported.asStateFlow()
+    /** Nutzdaten pro Schreibvorgang (MTU − 3) */
+    val maxWrite: Int get() = mtu - 3
     private var wanted = false          // Nutzer möchte verbunden sein
     private var scanning = false
     private val rxBuf = StringBuilder()
 
     // Schreibvorgänge nacheinander (BLE erlaubt nur einen gleichzeitig)
-    private val queue = ArrayDeque<String>()
+    private class Out(val data: Boolean, val bytes: ByteArray)
+    private val queue = ArrayDeque<Out>()
     private var writing = false
 
     val savedAddress: String? get() = prefs.getString(KEY_ADDR, null)
@@ -106,8 +115,16 @@ class BleClient(private val ctx: Context) {
 
     fun send(line: String) {
         if (_conn.value != Conn.READY) return
-        queue.addLast(line)
+        queue.addLast(Out(false, (line + "\n").toByteArray()))
         pump()
+    }
+
+    /** Firmware-Daten an die FW-Characteristic (ohne Antwort, Flusskontrolle macht der Aufrufer) */
+    fun sendData(bytes: ByteArray): Boolean {
+        if (_conn.value != Conn.READY || fw == null) return false
+        queue.addLast(Out(true, bytes))
+        pump()
+        return true
     }
 
     // ------------------------------------------------------------------ Suche
@@ -148,7 +165,8 @@ class BleClient(private val ctx: Context) {
     }
 
     private fun reset() {
-        rx = null; tx = null
+        rx = null; tx = null; fw = null; mtu = 23
+        _fwSupported.value = false
         queue.clear(); writing = false
         rxBuf.clear()
         _conn.value = Conn.IDLE
@@ -172,17 +190,18 @@ class BleClient(private val ctx: Context) {
     private fun pump() {
         if (writing) return
         val g = gatt ?: return
-        val r = rx ?: return
-        val line = queue.removeFirstOrNull() ?: return
+        val next = queue.firstOrNull() ?: return
+        val ch = (if (next.data) fw else rx) ?: run { queue.removeFirst(); return pump() }
+        val type = if (next.data) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         writing = true
-        val bytes = (line + "\n").toByteArray()
         val ok = if (Build.VERSION.SDK_INT >= 33) {
-            g.writeCharacteristic(r, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
+            g.writeCharacteristic(ch, next.bytes, type) == BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
-            run { r.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT; r.value = bytes; g.writeCharacteristic(r) }
+            run { ch.writeType = type; ch.value = next.bytes; g.writeCharacteristic(ch) }
         }
-        if (!ok) { writing = false; main.postDelayed({ pump() }, 50) }
+        if (ok) queue.removeFirst()
+        else { writing = false; main.postDelayed({ pump() }, if (next.data) 10L else 50L) }   // Stack voll: kurz warten
     }
 
     private fun onData(bytes: ByteArray) {
@@ -213,7 +232,10 @@ class BleClient(private val ctx: Context) {
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            main.post { g.discoverServices() }
+            main.post {
+                if (status == BluetoothGatt.GATT_SUCCESS) this@BleClient.mtu = mtu
+                g.discoverServices()
+            }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
@@ -221,6 +243,8 @@ class BleClient(private val ctx: Context) {
                 val svc = g.getService(SVC)
                 rx = svc?.getCharacteristic(RX)
                 tx = svc?.getCharacteristic(TX)
+                fw = svc?.getCharacteristic(FW)          // fehlt bei älterer Firmware
+                _fwSupported.value = fw != null
                 if (rx == null || tx == null) { Log.w(TAG, "Dienst fehlt"); g.disconnect(); return@post }
                 enableNotifications()
             }

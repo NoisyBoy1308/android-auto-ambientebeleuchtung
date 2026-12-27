@@ -13,8 +13,8 @@ android {
         applicationId = "de.ambiente.licht"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
 
     buildTypes {
@@ -26,6 +26,15 @@ android {
     }
     buildFeatures { compose = true }
 }
+
+// ESP32-Firmware mitliefern: firmware.bin aus dem PlatformIO-Build nach assets kopieren.
+// Variante wählbar mit -PfirmwareEnv=testbank (Standard: auto). Ohne Build fehlt die Datei, das Update per App ist dann aus.
+val firmwareEnv = (findProperty("firmwareEnv") as String?) ?: "auto"
+val bundleFirmware by tasks.registering(Copy::class) {
+    from(rootProject.file("../ambiente-esp32/.pio/build/$firmwareEnv/firmware.bin"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+tasks.named("preBuild") { dependsOn(bundleFirmware) }
 
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.12.00")

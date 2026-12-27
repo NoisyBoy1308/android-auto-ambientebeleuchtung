@@ -26,6 +26,11 @@ class AmbienteViewModel(app: Application) : AndroidViewModel(app) {
     fun setStart(type: Int, ms: Int) = repo.setStart(type, ms)
     fun setEnd(type: Int, ms: Int) = repo.setEnd(type, ms)
     fun enableOta() = repo.enableOta()
+    val fwStatus get() = repo.fwStatus
+    val bundledFwVersion get() = repo.bundledFwVersion
+    val fwSupported get() = repo.ble.fwSupported
+    fun startFirmwareUpdate() = repo.startFirmwareUpdate()
+    fun resetFirmwareStatus() = repo.resetFirmwareStatus()
     fun setLedCount(ch: Int, n: Int) = repo.setLedCount(ch, n)
     fun freePresetId() = repo.freePresetId()
     fun savePreset(p: Preset, applyAll: Boolean) = repo.savePreset(p, applyAll)

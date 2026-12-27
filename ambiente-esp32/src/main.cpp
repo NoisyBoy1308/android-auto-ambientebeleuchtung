@@ -7,8 +7,14 @@
 #include "state.h"
 #include "ota.h"
 #include "ble.h"
+#include "fwupdate.h"
+#include "version.h"
 
 static CRGB leds[NUM_CHANNELS][MAX_LEDS_PER_CHANNEL];
+static CRGB* const ledPtrs[NUM_CHANNELS] = {leds[0], leds[1], leds[2], leds[3]};
+
+// Kennung in der firmware.bin, aus der die App die Version der mitgelieferten Firmware liest
+static const char FW_MARK[] = "AMBIENTE_FW_VERSION=" FW_STR(FW_VERSION) ";";
 
 enum Mode : uint8_t { MODE_REST, MODE_START, MODE_RUN, MODE_END };
 static Mode mode = MODE_REST;
@@ -58,6 +64,7 @@ static void readOtaButton() {
 // ---------------------------------------------------------------- Rendern
 static void render() {
   uint32_t now = millis();
+  if (fwRender(now, ledPtrs, gLedCount, NUM_CHANNELS)) return;   // Update per Bluetooth: blau atmen / grün blinken
   uint32_t t = now - modeSince;
   uint8_t progress = 255;
   uint8_t tr = TR_NONE;
@@ -96,6 +103,7 @@ static void render() {
 
 // ---------------------------------------------------------------- Befehle (seriell und BLE)
 static void printStatus(Print& out) {
+  out.printf("%s\n", FW_MARK);
   out.printf("Modus %s, Zuendung %s, Sync %s, OTA %s, BLE %s, Kopplung %s\n", MODE_NAMES[mode],
              ignition ? "an" : "aus", gState.sync ? "an" : "aus", otaActive() ? "an" : "aus",
              bleConnected() ? "verbunden" : "frei", blePairingOpen() ? "offen" : "zu");
@@ -110,8 +118,8 @@ static void printStatus(Print& out) {
 }
 
 static void printStateJson(Print& out) {
-  out.printf("{\"t\":\"state\",\"mode\":%u,\"ign\":%u,\"sync\":%u,\"ota\":%u,\"ch\":[", mode, ignition,
-             gState.sync, otaActive());
+  out.printf("{\"t\":\"state\",\"fw\":%u,\"mode\":%u,\"ign\":%u,\"sync\":%u,\"ota\":%u,\"ch\":[", FW_VERSION,
+             mode, ignition, gState.sync, otaActive());
   for (uint8_t c = 0; c < NUM_CHANNELS; c++)
     out.printf("%s{\"on\":%u,\"p\":%u,\"bri\":%u,\"n\":%u}", c ? "," : "", gState.ch[c].on, gState.ch[c].presetId,
                gState.ch[c].brightness, gLedCount[c]);
@@ -144,7 +152,8 @@ static void printHelp(Print& out) {
     "  leds <k 1-4> <anzahl> LED-Anzahl eines Kanals (1-300)\n"
     "  ota                  Hotspot fuer Firmware-Update einschalten\n"
     "  unpair               alle gekoppelten Handys vergessen\n"
-    "  pair                 Kopplungsfenster oeffnen (nur ueber USB)\n");
+    "  pair                 Kopplungsfenster oeffnen (nur ueber USB)\n"
+    "  fwbegin/fwend/fwabort Firmware-Update per Bluetooth (App)\n");
 }
 
 // Wendet f auf Kanal k (1..4) oder alle (0) an
@@ -240,6 +249,14 @@ static void handleCommand(String line, Print& out, bool json) {
     } else err = "Kanal 1-4, Anzahl 1-300";
   }
   else if (c == "ota") otaEnable();
+  else if (c == "fwbegin") {
+    unsigned long size = 0;
+    char hex[65] = {0};
+    ok = sscanf(line.c_str(), "%*s %lu %64s", &size, hex) == 2 && fwBegin(size, hex, err);
+    if (!ok && !err.length()) err = "fwbegin <bytes> <sha256>";
+  }
+  else if (c == "fwend") ok = fwEnd(err);
+  else if (c == "fwabort") fwAbort();
   else if (c == "unpair") bleUnpairAll();
   else if (c == "pair" && !json) bleOpenPairing();   // nur über USB: Kopplungsfenster von Hand öffnen
   else { ok = false; err = "unbekannter Befehl"; }
@@ -300,7 +317,7 @@ static void serviceBle() {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.println("\n=== Ambiente ESP32 – Phase 2 (Bluetooth) ===");
+  Serial.printf("\n=== Ambiente ESP32 – %s ===\n", FW_MARK);
 
   pinMode(IGNITION_PIN, IGNITION_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
   pinMode(OTA_BUTTON_PIN, INPUT_PULLUP);
@@ -315,6 +332,7 @@ void setup() {
   FastLED.clear(true);
 
   presetsBegin();
+  fwInit();
   otaBegin();
   bleBegin();
 
@@ -329,6 +347,7 @@ void loop() {
   readSerial();
   serviceBle();
   bleLoop();
+  fwLoop();
   readIgnition();
   readOtaButton();
   otaLoop();

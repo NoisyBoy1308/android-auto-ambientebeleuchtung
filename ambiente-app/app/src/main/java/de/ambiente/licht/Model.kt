@@ -14,6 +14,7 @@ data class LightState(
     val startMs: Int,
     val endAnim: Int,
     val endMs: Int,
+    val fw: Int = 0,          // Firmware-Version des ESP32 (0 = ältere Firmware ohne Angabe)
 )
 
 data class Preset(
@@ -61,6 +62,7 @@ object Protocol {
             channels = list,
             startAnim = s.getInt("a"), startMs = s.getInt("ms"),
             endAnim = e.getInt("a"), endMs = e.getInt("ms"),
+            fw = o.optInt("fw", 0),
         )
     }
 
