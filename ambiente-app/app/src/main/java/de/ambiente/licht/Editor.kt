@@ -30,12 +30,12 @@ fun PresetEditor(initial: Preset, canApply: Boolean = true, onDismiss: () -> Uni
     var p by remember { mutableStateOf(initial) }
     var pickIndex by remember { mutableStateOf<Int?>(null) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = Amb.Background) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Abbrechen") }
-                    Text("Preset bearbeiten", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Text("Preset bearbeiten", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(
                     value = p.name, onValueChange = { p = p.copy(name = it.take(15)) },
@@ -45,14 +45,14 @@ fun PresetEditor(initial: Preset, canApply: Boolean = true, onDismiss: () -> Uni
                 Text("Effekt", fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Effects.NAMES.forEachIndexed { i, n ->
-                        FilterChip(selected = p.type == i, onClick = {
+                        AmbChip(n, selected = p.type == i, onClick = {
                             p = p.copy(type = i, colors = when {
                                 i == Effects.RAINBOW -> p.colors
                                 i != Effects.GRADIENT && p.colors.size > 1 -> p.colors.take(1)
                                 i == Effects.GRADIENT && p.colors.size < 2 -> p.colors + 0xFF0000
                                 else -> p.colors
                             }.ifEmpty { listOf(0x0000FF) })
-                        }, label = { Text(n) })
+                        })
                     }
                 }
 
@@ -61,14 +61,14 @@ fun PresetEditor(initial: Preset, canApply: Boolean = true, onDismiss: () -> Uni
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         p.colors.forEachIndexed { i, c ->
                             Box(Modifier.size(52.dp).clip(CircleShape).background(rgb(c))
-                                .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable { pickIndex = i })
+                                .border(2.dp, Amb.Line, CircleShape).clickable { pickIndex = i })
                         }
                         if (p.type == Effects.GRADIENT && p.colors.size < 4) {
-                            OutlinedIconButton(onClick = { p = p.copy(colors = p.colors + p.colors.last()) }) { Icon(Icons.Filled.Add, "Farbe hinzufügen") }
+                            OutlinedIconButton(onClick = { p = p.copy(colors = p.colors + p.colors.last()) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Add, "Farbe hinzufügen") }
                         }
                     }
                     if (p.type == Effects.GRADIENT && p.colors.size > 2) {
-                        TextButton(onClick = { p = p.copy(colors = p.colors.dropLast(1)) }) { Text("Letzte Farbe entfernen") }
+                        TextButton(onClick = { p = p.copy(colors = p.colors.dropLast(1)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Letzte Farbe entfernen") }
                     }
                 }
 
@@ -84,13 +84,13 @@ fun PresetEditor(initial: Preset, canApply: Boolean = true, onDismiss: () -> Uni
                 if (p.type != Effects.SOLID) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Richtung umkehren", Modifier.weight(1f))
-                        Switch(checked = p.reverse, onCheckedChange = { p = p.copy(reverse = it) })
+                        AmbSwitch(p.reverse, { p = p.copy(reverse = it) })
                     }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { onSave(p, false) }, modifier = Modifier.weight(1f)) { Text("Speichern") }
-                    if (canApply) Button(onClick = { onSave(p, true) }, modifier = Modifier.weight(1f)) { Text("Speichern & anwenden") }
+                    OutlinedButton(onClick = { onSave(p, false) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Speichern") }
+                    if (canApply) Button(onClick = { onSave(p, true) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Speichern & anwenden") }
                 }
             }
         }
@@ -130,8 +130,8 @@ private fun previewColor(p: Preset, pos: Float): Int {
 @Composable
 private fun LabeledSlider(label: String, value: Int, min: Int, max: Int, shown: String, onChange: (Int) -> Unit) {
     Column {
-        Row { Text(label, Modifier.weight(1f)); Text(shown, style = MaterialTheme.typography.bodySmall) }
-        Slider(value = value.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = min.toFloat()..max.toFloat())
+        Row { Text(label, Modifier.weight(1f), color = Amb.TextMuted); Text(shown, style = MaterialTheme.typography.bodyMedium) }
+        AmbSlider(value.toFloat(), { onChange(it.toInt()) }, range = min.toFloat()..max.toFloat())
     }
 }
 
@@ -153,22 +153,22 @@ fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit
                 Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(rgb(current)))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     quick.forEach { c ->
-                        Box(Modifier.size(32.dp).clip(CircleShape).background(rgb(c))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable {
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable {
                                 val t = FloatArray(3); android.graphics.Color.colorToHSV(0xFF000000.toInt() or c, t)
                                 h = t[0]; s = t[1]; v = t[2]
-                            })
+                            }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(rgb(c)).border(1.dp, Amb.Line, CircleShape))
+                        }
                     }
                 }
                 Text("Farbton")
                 Box(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(
                     Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })))
-                Slider(value = h, onValueChange = { h = it }, valueRange = 0f..360f)
+                AmbSlider(h, { h = it }, range = 0f..360f)
                 Text("Sättigung")
-                Slider(value = s, onValueChange = { s = it })
+                AmbSlider(s, { s = it })
                 Text("Helligkeit")
-                Slider(value = v, onValueChange = { v = it })
+                AmbSlider(v, { v = it })
                 Text("#%06X".format(current), style = MaterialTheme.typography.bodySmall)
             }
         },

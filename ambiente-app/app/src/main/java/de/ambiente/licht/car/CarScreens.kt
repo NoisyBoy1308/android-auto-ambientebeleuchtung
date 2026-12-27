@@ -42,6 +42,14 @@ class AmbienteCarService : CarAppService() {
 }
 
 /** Basis: zeichnet neu, sobald sich Verbindung, Zustand, Presets oder Auto-Einstellungen ändern. */
+/** Akzentfarbe der Handy-App (Bernstein) und Grau für „aus“ */
+val AMBER: CarColor = CarColor.createCustom(0xFFFFB86B.toInt(), 0xFFFFB86B.toInt())
+val AMBER_DARK: CarColor = CarColor.createCustom(0xFF3A2E1E.toInt(), 0xFF3A2E1E.toInt())
+val ON_AMBER: CarColor = CarColor.createCustom(0xFF1A1206.toInt(), 0xFF1A1206.toInt())
+val GREY: CarColor = CarColor.createCustom(0xFF606060.toInt(), 0xFF606060.toInt())
+/** Anzeige-Reihenfolge der Kanäle: Dashboard 3, Türen 2, Mittelkonsole 4, Fußraum 1 */
+val DISPLAY_ORDER = listOf(3, 2, 4, 1)
+
 abstract class LiveScreen(ctx: CarContext) : Screen(ctx) {
     protected val repo = AmbienteRepo.get(ctx)
     protected val api get() = carContext.carAppApiLevel
@@ -88,6 +96,22 @@ abstract class LiveScreen(ctx: CarContext) : Screen(ctx) {
 
     protected fun pct(bri: Int) = (bri * 100f / 255f).roundToInt()
 
+    protected fun presetName(id: Int): String =
+        repo.presets.value.find { it.id == id }?.name
+            ?: if (AmbienteRepo.isCarColor(id)) "Farbe ${id - AmbienteRepo.CAR_COLOR_FIRST + 1}" else "?"
+
+    /** Effekt und LED-Farben eines Presets, auch für die 6 Auto-Farben */
+    protected fun presetInfo(id: Int): Pair<Int, List<Int>>? {
+        if (AmbienteRepo.isCarColor(id)) return Effects.SOLID to listOf(repo.carColors.value[id - AmbienteRepo.CAR_COLOR_FIRST])
+        return repo.presets.value.find { it.id == id }?.let { it.type to it.colors }
+    }
+
+    /** Farbmuster des aktuellen Presets (Auto-Farbe oder Preset) */
+    protected fun swatchIcon(id: Int): CarIcon {
+        val (type, cols) = presetInfo(id) ?: (Effects.SOLID to listOf(0x808080))
+        return CarIcon.Builder(IconCompat.createWithBitmap(swatch(type, cols))).build()
+    }
+
     protected fun mainColor(p: Preset?): CarColor {
         val c = p?.colors?.firstOrNull() ?: 0xFFFFFF
         val argb = 0xFF000000.toInt() or c
@@ -101,45 +125,37 @@ class HomeScreen(ctx: CarContext) : LiveScreen(ctx) {
     override fun onGetTemplate(): Template {
         notReady()?.let { return it }
         val s = repo.state.value!!
-        val all = repo.presets.value
-        val items = ItemList.Builder()
-
-        s.channels.forEachIndexed { i, c ->
-            val p = all.find { it.id == c.preset }
-            val name = p?.name ?: if (AmbienteRepo.isCarColor(c.preset)) "Farbe" else "?"
-            items.addItem(GridItem.Builder()
-                .setTitle(repo.channelName(i + 1))
-                .setText(if (c.on) "$name · ${pct(c.bri)} %" else "aus")
-                .setImage(if (c.on) swatchIcon(c.preset, p) else icon(R.drawable.ic_car_bulb, CarColor.createCustom(0xFF606060.toInt(), 0xFF606060.toInt())))
-                .setOnClickListener { screenManager.push(ChannelScreen(carContext, if (s.sync) 0 else i + 1)) }
+        val list = ItemList.Builder()
+        // Je Zone ein Mini-Auto von oben, in dem nur diese Zone in ihrer aktuellen Farbe leuchtet
+        DISPLAY_ORDER.forEach { n ->
+            val c = s.channels[n - 1]
+            val e = if (s.sync) s.channels[0] else c
+            list.addItem(Row.Builder()
+                .setTitle(repo.channelName(n))
+                .addText(if (e.on) "${presetName(e.preset)} · ${pct(c.bri)} %" else "Aus")
+                .setImage(carIcon(s, n), Row.IMAGE_TYPE_LARGE)
+                .setBrowsable(true)
+                .setOnClickListener { screenManager.push(ChannelScreen(carContext, if (s.sync) 0 else n)) }
                 .build())
         }
-        items.addItem(GridItem.Builder()
+        list.addItem(Row.Builder()
             .setTitle("Alle")
-            .setText(if (s.channels.any { it.on }) "an" else "aus")
-            .setImage(icon(R.drawable.ic_car_all))
+            .addText(if (s.channels.any { it.on }) "an" else "aus")
+            .setImage(carIcon(s, null), Row.IMAGE_TYPE_LARGE)
+            .setBrowsable(true)
             .setOnClickListener { screenManager.push(ChannelScreen(carContext, 0)) }
             .build())
-        items.addItem(GridItem.Builder()
-            .setTitle("Sync")
-            .setText(if (s.sync) "an" else "aus")
-            .setImage(icon(R.drawable.ic_car_sync, if (s.sync) CarColor.GREEN else CarColor.createCustom(0xFF606060.toInt(), 0xFF606060.toInt())))
-            .setOnClickListener { repo.setSync(!s.sync) }
-            .build())
 
-        val b = GridTemplate.Builder().setSingleList(items.build())
-        if (api >= 8) b.setItemSize(GridTemplate.ITEM_SIZE_LARGE)
-        if (api >= 7) b.setHeader(Header.Builder().setTitle("Ambiente").setStartHeaderAction(Action.APP_ICON).build())
-        else { b.setTitle("Ambiente"); b.setHeaderAction(Action.APP_ICON) }
+        val b = ListTemplate.Builder().setSingleList(list.build())
+        // Sync nur in der Handy-App; ist er an, öffnet jede Zone die Steuerung für alle
+        val title = if (s.sync) "Ambiente · Sync an" else "Ambiente"
+        if (api >= 7) b.setHeader(Header.Builder().setTitle(title).setStartHeaderAction(Action.APP_ICON).build())
+        else { b.setTitle(title); b.setHeaderAction(Action.APP_ICON) }
         return b.build()
     }
 
-    /** Farbmuster des aktuellen Presets (Auto-Farbe oder Preset) */
-    private fun swatchIcon(id: Int, p: Preset?): CarIcon {
-        val bmp = if (AmbienteRepo.isCarColor(id)) swatch(Effects.SOLID, listOf(repo.carColors.value[id - AmbienteRepo.CAR_COLOR_FIRST]))
-                  else swatch(p?.type ?: Effects.SOLID, p?.colors ?: listOf(0x808080))
-        return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
-    }
+    private fun carIcon(s: de.ambiente.licht.LightState, only: Int?): CarIcon =
+        CarIcon.Builder(IconCompat.createWithBitmap(CarBitmap.render(s, ::presetInfo, scale = 1f, only = only))).build()
 }
 
 // ---------------------------------------------------------------------- Kanal (0 = alle)
@@ -169,10 +185,10 @@ class ChannelScreen(ctx: CarContext, private val ch: Int) : LiveScreen(ctx) {
 
         val minus = action(R.drawable.ic_car_minus) { repo.stepBrightness(ch, -5) }
         val plus = action(R.drawable.ic_car_plus) { repo.stepBrightness(ch, +5) }
-        val colorsAction = Action.Builder().setIcon(icon(R.drawable.ic_car_palette)).setBackgroundColor(CarColor.SECONDARY)
+        val colorsAction = Action.Builder().setIcon(icon(R.drawable.ic_car_palette, AMBER)).setBackgroundColor(AMBER_DARK)
             .setOnClickListener { screenManager.push(ColorScreen(carContext, ch)) }.build()
-        val powerAction = Action.Builder().setIcon(icon(R.drawable.ic_car_power))
-            .setBackgroundColor(if (on) CarColor.PRIMARY else CarColor.createCustom(0xFF606060.toInt(), 0xFF606060.toInt()))
+        val powerAction = Action.Builder().setIcon(icon(R.drawable.ic_car_power, if (on) ON_AMBER else null))
+            .setBackgroundColor(if (on) AMBER else GREY)
             .setOnClickListener { repo.setPower(ch, !on) }.build()
 
         if (extraTiles) {
