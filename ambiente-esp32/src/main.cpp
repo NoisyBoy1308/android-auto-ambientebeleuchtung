@@ -62,6 +62,25 @@ static void readOtaButton() {
 }
 
 // ---------------------------------------------------------------- Rendern
+// Weiche Überblendung beim Wechsel von Preset oder an/aus im Betrieb
+struct ChannelFade { uint8_t lastPreset, lastOn, fromPreset, fromOn; uint32_t since; bool active; };
+static ChannelFade fades[NUM_CHANNELS];
+static CRGB fadeBuf[MAX_LEDS_PER_CHANNEL];
+
+static void fadeBegin() {
+  for (uint8_t c = 0; c < NUM_CHANNELS; c++) {
+    fades[c] = {gState.ch[c].presetId, gState.ch[c].on, 0, 0, 0, false};
+  }
+}
+
+// Ein Kanal mit Preset, an/aus und Helligkeit (ohne Start-/End-Animation und Richtung)
+static void renderChannel(uint8_t c, uint8_t presetId, bool on, uint32_t now, CRGB* out, uint16_t n) {
+  const Preset* p = findPreset(presetId);
+  if (!on || !p) { fill_solid(out, n, CRGB::Black); return; }
+  renderPreset(*p, now, out, n);
+  for (uint16_t i = 0; i < n; i++) out[i].nscale8_video(gState.ch[c].brightness);   // Helligkeit immer je Kanal
+}
+
 static void render() {
   uint32_t now = millis();
   if (fwRender(now, ledPtrs, gLedCount, NUM_CHANNELS)) return;   // Update per Bluetooth: blau atmen / grün blinken
@@ -88,13 +107,23 @@ static void render() {
   for (uint8_t c = 0; c < NUM_CHANNELS; c++) {
     uint16_t n = gLedCount[c];
     const ChannelState& cs = gState.ch[c];
-    const Preset* p = findPreset(cs.presetId);
-    if (!cs.on || !p) {
-      fill_solid(leds[c], n, CRGB::Black);
-      continue;
+    ChannelFade& f = fades[c];
+    if (cs.presetId != f.lastPreset || cs.on != f.lastOn) {
+      // nur im Betrieb überblenden; in Start/Ende übernimmt die Animation
+      f.active = mode == MODE_RUN && FADE_MS > 0;
+      f.fromPreset = f.lastPreset; f.fromOn = f.lastOn; f.since = now;
+      f.lastPreset = cs.presetId; f.lastOn = cs.on;
     }
-    renderPreset(*p, now, leds[c], n);
-    for (uint16_t i = 0; i < n; i++) leds[c][i].nscale8_video(gState.ch[c].brightness);   // Helligkeit immer je Kanal
+    renderChannel(c, cs.presetId, cs.on, now, leds[c], n);
+    if (f.active) {
+      uint32_t ft = now - f.since;
+      if (ft >= FADE_MS || mode != MODE_RUN) f.active = false;
+      else {
+        renderChannel(c, f.fromPreset, f.fromOn, now, fadeBuf, n);
+        uint8_t amt = ease8InOutQuad((uint32_t)ft * 255 / FADE_MS);
+        for (uint16_t i = 0; i < n; i++) leds[c][i] = blend(fadeBuf[i], leds[c][i], amt);
+      }
+    }
     if (mode == MODE_START || mode == MODE_END) applyTransition(tr, progress, leds[c], n);
     if (gReverse[c]) for (uint16_t i = 0; i < n / 2; i++) { CRGB tmp = leds[c][i]; leds[c][i] = leds[c][n - 1 - i]; leds[c][n - 1 - i] = tmp; }
   }
@@ -328,6 +357,7 @@ void setup() {
   stateBegin();      // öffnet NVS, wird auch für die LED-Anzahl gebraucht
   ledCountBegin();
   reverseBegin();
+  fadeBegin();
   FastLED.addLeds<WS2812B, LED_PINS[0], GRB>(leds[0], gLedCount[0]);
   FastLED.addLeds<WS2812B, LED_PINS[1], GRB>(leds[1], gLedCount[1]);
   FastLED.addLeds<WS2812B, LED_PINS[2], GRB>(leds[2], gLedCount[2]);

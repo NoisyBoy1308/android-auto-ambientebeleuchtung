@@ -43,6 +43,7 @@ static constexpr bool     LED_REVERSE[NUM_CHANNELS] = {false, true, false, false
 #define OTA_VALIDATE_AFTER_MS 30000
 
 #define FRAME_MS 20                    // 50 Bilder/s
+#define FADE_MS 1000                   // Überblendung beim Wechsel von Preset oder an/aus
 #define SAVE_DELAY_MS 5000             // Zustand 5 s nach letzter Änderung speichern
 
 // Bluetooth (BLE)
