@@ -234,7 +234,11 @@ class BleClient(private val ctx: Context) {
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
             main.post {
                 if (status == BluetoothGatt.GATT_SUCCESS) this@BleClient.mtu = mtu
-                g.discoverServices()
+                // Android speichert die Dienstliste gekoppelter Geräte zwischen. Nach einem Firmware-Update
+                // mit neuen Characteristics wäre sie veraltet, deshalb vor dem Suchen verwerfen.
+                val refreshed = runCatching { g.javaClass.getMethod("refresh").invoke(g) as Boolean }.getOrDefault(false)
+                Log.d(TAG, "GATT-Cache verworfen: $refreshed")
+                main.postDelayed({ g.discoverServices() }, if (refreshed) 300L else 0L)
             }
         }
 
